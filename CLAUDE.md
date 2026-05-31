@@ -71,6 +71,11 @@ The application logic itself (lesson generation, exercise evaluation, Socratic c
 | 0     | ✅ complete     | GCP teardown ✅, Wrangler installed ✅, CLAUDE.md updated ✅               |
 | 1     | ✅ complete     | All route handlers ported — students, curricula, enrollment, sessions, chat, progress |
 | 2     | ✅ complete     | D1 schema migration (0001_initial_schema.sql), binding wired in wrangler.toml |
+| 3     | ⚪ next         | Cloudflare Pages frontend — rewrite Streamlit UI as HTML/JS                |
+| 4     | ⚪ pending      | Secrets, environment bindings, Groq integration end-to-end (replaces stubs)|
+| 0     | ✅ complete     | GCP teardown ✅, Wrangler installed ✅, CLAUDE.md updated ✅               |
+| 1     | ✅ complete     | All route handlers ported — students, curricula, enrollment, sessions, chat, progress |
+| 2     | ✅ complete     | D1 schema migration (0001_initial_schema.sql), binding wired in wrangler.toml |
 | 3     | 🔄 next         | Cloudflare Pages frontend — rewrite Streamlit UI as HTML/JS                |
 | 4     | ⚪ pending      | Secrets, environment bindings, Groq integration end-to-end (replaces stubs)|
 | 5     | ⚪ pending      | Terraform (Cloudflare provider) — DNS, D1, KV, Worker routes as IaC       |
@@ -136,6 +141,14 @@ Python codebase. Backend is FastAPI; frontend is Streamlit (to be replaced with 
 Substantive, three sections roughly: *what changed*, *why the choices*, *what's known to be out-of-scope / deferred*. The PR description itself becomes the audit-trail artifact an interviewer can read later.
 
 ---
+
+## Workers Python conventions (established this session)
+
+- Always use `request.text()` + `json.loads()` for request bodies — `request.json()` returns a JS object, not a Python dict
+- D1 query results are JS objects — access by attribute (`result.id`) not by key (`result["id"]`)
+- `Response.new()` takes init options as a positional dict, not keyword args: `Response.new(body, {"status": 200, "headers": {...}})`
+- Stubs follow consistent pattern: correct DB writes + placeholder content + comment marking Phase 4 replacement point
+- `wrangler d1 execute --file` is broken on Windows paths — use WSL python3 + sqlite3 for local DB edits
 
 ## Active Reminders / Pitfalls
 

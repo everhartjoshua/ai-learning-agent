@@ -70,6 +70,20 @@ When an item is addressed, change `[ ]` to `[x]` and append `→ Resolved in <ph
 
 ---
 
+## Cloudflare migration
+
+- [ ] **Apply D1 migration to remote.** Surfaced in: Phase 2. `wrangler d1 migrations apply learning-agent-db --remote` applies the schema to the live Cloudflare D1 instance. Deferred until first production deploy in Phase 5/6.
+
+- [ ] **Replace all LLM stubs with real Groq calls.** Surfaced in: Phase 1. Three stub sites: curriculum generation in `POST /curricula`, lesson/exercise generation in `POST /sessions/start`, answer evaluation in `POST /sessions/answer`, chat replies in `POST /sessions/{id}/chat`. All marked with "Phase 4" comments in `worker/src/index.py`.
+
+- [ ] **Write Cloudflare ADRs superseding GCP ADRs 0001–0006.** Surfaced in: Phase 0. New ADRs needed for: Workers vs containers, D1 vs Cloud SQL, Pages vs Cloud Run frontend, Workers Secrets vs Secret Manager, Wrangler vs Artifact Registry+Cloud Run deploy model.
+
+- [ ] **Fix `wrangler d1 execute --file` on Windows.** Surfaced in: Phase 2 session. The `--file` flag fails to resolve paths on Windows — both relative and absolute. Workaround: use `wsl python3 -c "import sqlite3..."` to edit the local D1 SQLite file directly. Should investigate whether a Wrangler upgrade fixes this.
+
+- [ ] **Add input validation and error handling across all Worker routes.** Surfaced in: Phase 1. Current handlers do basic presence checks only. Missing: type validation, malformed JSON handling, integer overflow on ID params, proper 422 responses.
+
+- [ ] **Cloudflare Pages frontend — replace Streamlit UI.** Surfaced in: Phase 0. Streamlit cannot run as a serverless function. Rewrite as HTML/JS on Cloudflare Pages. Scope: lesson display, exercise input, chat widget, progress view.
+
 ## Documentation (Phase 7 deliverables)
 
 - [ ] **Runbook: bootstrap state bucket.** How to manually create the GCS state bucket when starting a new GCP project (chicken-and-egg recovery procedure). Reference: `infra/versions.tf` backend config.

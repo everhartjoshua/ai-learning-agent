@@ -1,32 +1,17 @@
-from js import Response, Headers, Object
+from js import Response, Object
 from pyodide.ffi import to_js
 import json
 
-STUB_DIAGNOSTIC = [
-    {"question_id": "q1", "question": "Describe your experience with infrastructure as code.", "skill_tested": "IaC"},
-    {"question_id": "q2", "question": "What is the difference between a container and a VM?", "skill_tested": "Containers"},
-    {"question_id": "q3", "question": "How does DNS resolution work?", "skill_tested": "Networking"},
-    {"question_id": "q4", "question": "What is a CI/CD pipeline and why does it matter?", "skill_tested": "CI/CD"},
-    {"question_id": "q5", "question": "What are the tradeoffs between SQL and NoSQL databases?", "skill_tested": "Databases"},
-]
+import agents
 
 
-CORS_HEADERS = {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-}
-
-
-def make_response(body, status=200, extra_headers=None):
+def make_response(body, status=200):
     headers = {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
     }
-    if extra_headers:
-        headers.update(extra_headers)
     init = to_js({"status": status, "headers": headers}, dict_converter=Object.fromEntries)
     return Response.new(body, init)
 
@@ -36,56 +21,51 @@ def json_response(data, status=200):
 
 
 async def on_fetch(request, env):
+    try:
+        return await _handle(request, env)
+    except Exception as e:
+        return json_response({"error": f"Internal server error: {type(e).__name__}: {str(e)}"}, 500)
+
+
+async def _handle(request, env):
     url = request.url
     method = request.method
 
-    # Handle CORS preflight
     if method == "OPTIONS":
         return make_response("ok", 200)
 
-    # GET /health
     if "/health" in url and method == "GET":
         return json_response({"status": "ok", "service": "learning-agent-api"})
 
-    # POST /students
     if url.endswith("/students") and method == "POST":
         return await handle_create_student(request, env)
 
-    # GET /students/{id}
     if "/students/" in url and method == "GET":
         student_id = int(url.split("/students/")[1].split("?")[0])
         return await handle_get_student(student_id, env)
 
-    # POST /curricula
     if url.endswith("/curricula") and method == "POST":
         return await handle_create_curriculum(request, env)
 
-    # GET /curricula/{id}
     if "/curricula/" in url and method == "GET":
         curriculum_id = int(url.split("/curricula/")[1].split("?")[0])
         return await handle_get_curriculum(curriculum_id, env)
 
-    # POST /enroll
     if url.endswith("/enroll") and method == "POST":
         return await handle_enroll(request, env)
 
-    # POST /diagnostic/submit
     if url.endswith("/diagnostic/submit") and method == "POST":
         return await handle_diagnostic_submit(request, env)
 
-    # POST /sessions/start
     if url.endswith("/sessions/start") and method == "POST":
         return await handle_session_start(request, env)
 
-    # POST /sessions/answer
     if url.endswith("/sessions/answer") and method == "POST":
         return await handle_session_answer(request, env)
 
-    # POST /sessions/complete
     if url.endswith("/sessions/complete") and method == "POST":
         return await handle_session_complete(request, env)
 
-    # GET /sessions/{id}/chat and POST /sessions/{id}/chat
     if "/sessions/" in url and "/chat" in url:
         parts = url.split("/sessions/")[1].split("/")
         session_id = int(parts[0])
@@ -94,18 +74,18 @@ async def on_fetch(request, env):
         if method == "POST":
             return await handle_post_chat(session_id, request, env)
 
-    # GET /sessions/{id}
     if "/sessions/" in url and method == "GET":
         session_id = int(url.split("/sessions/")[1].split("?")[0])
         return await handle_get_session(session_id, env)
 
-    # GET /progress/{enrollment_id}
     if "/progress/" in url and method == "GET":
         enrollment_id = int(url.split("/progress/")[1].split("?")[0])
         return await handle_get_progress(enrollment_id, env)
 
     return json_response({"error": "not found"}, 404)
 
+
+# ── Students ──────────────────────────────────────────────────────
 
 async def handle_create_student(request, env):
     text = await request.text()
@@ -116,27 +96,18 @@ async def handle_create_student(request, env):
     if not name or not email:
         return json_response({"error": "name and email are required"}, 400)
 
-    # Upsert: return existing student if email already registered
     existing = await env.DB.prepare(
         "SELECT id, name, email FROM students WHERE email = ?"
     ).bind(email).first()
 
     if existing:
-        return json_response({
-            "id": existing.id,
-            "name": existing.name,
-            "email": existing.email,
-        })
+        return json_response({"id": existing.id, "name": existing.name, "email": existing.email})
 
     result = await env.DB.prepare(
         "INSERT INTO students (name, email) VALUES (?, ?) RETURNING id, name, email"
     ).bind(name, email).first()
 
-    return json_response({
-        "id": result.id,
-        "name": result.name,
-        "email": result.email,
-    }, 201)
+    return json_response({"id": result.id, "name": result.name, "email": result.email}, 201)
 
 
 async def handle_get_student(student_id, env):
@@ -149,31 +120,23 @@ async def handle_get_student(student_id, env):
 
     enrollments = await env.DB.prepare("""
         SELECT e.id, e.curriculum_id, e.job_readiness_score,
-               e.current_module_index, e.enrolled_at, e.last_active_at,
-               c.job_title
-        FROM enrollments e
-        JOIN curricula c ON c.id = e.curriculum_id
+               e.current_module_index, e.enrolled_at, e.last_active_at, c.job_title
+        FROM enrollments e JOIN curricula c ON c.id = e.curriculum_id
         WHERE e.student_id = ?
     """).bind(student_id).all()
 
     return json_response({
-        "id": student.id,
-        "name": student.name,
-        "email": student.email,
+        "id": student.id, "name": student.name, "email": student.email,
         "enrollments": [
-            {
-                "id": e.id,
-                "curriculum_id": e.curriculum_id,
-                "job_title": e.job_title,
-                "job_readiness_score": e.job_readiness_score,
-                "current_module": e.current_module_index,
-                "enrolled_at": e.enrolled_at,
-                "last_active_at": e.last_active_at,
-            }
+            {"id": e.id, "curriculum_id": e.curriculum_id, "job_title": e.job_title,
+             "job_readiness_score": e.job_readiness_score, "current_module": e.current_module_index,
+             "enrolled_at": e.enrolled_at, "last_active_at": e.last_active_at}
             for e in (enrollments.results if enrollments else [])
         ]
     })
 
+
+# ── Curricula ─────────────────────────────────────────────────────
 
 async def handle_create_curriculum(request, env):
     text = await request.text()
@@ -183,29 +146,19 @@ async def handle_create_curriculum(request, env):
     if not job_description:
         return json_response({"error": "job_description is required"}, 400)
 
-    # LLM call will go here in Phase 4 — stub for now
-    job_title = "Placeholder Title"
-    modules = [
-        {"topic": "Core Concepts", "description": "Foundational knowledge for this role.", "difficulty": "beginner"}
-    ]
-    required_skills = ["Core Concepts"]
+    curriculum = await agents.generate_curriculum(env, job_description)
+    job_title = curriculum.get("job_title", "Unknown Role")
+    modules = curriculum.get("modules", [])
+    required_skills = curriculum.get("required_skills", [])
 
     result = await env.DB.prepare("""
         INSERT INTO curricula (job_title, job_description, modules_json, required_skills_json)
-        VALUES (?, ?, ?, ?)
-        RETURNING id, job_title
-    """).bind(
-        job_title,
-        job_description,
-        json.dumps(modules),
-        json.dumps(required_skills),
-    ).first()
+        VALUES (?, ?, ?, ?) RETURNING id, job_title
+    """).bind(job_title, job_description, json.dumps(modules), json.dumps(required_skills)).first()
 
     return json_response({
-        "id": result.id,
-        "job_title": result.job_title,
-        "modules": modules,
-        "required_skills": required_skills,
+        "id": result.id, "job_title": result.job_title,
+        "modules": modules, "required_skills": required_skills,
     }, 201)
 
 
@@ -218,12 +171,13 @@ async def handle_get_curriculum(curriculum_id, env):
         return json_response({"error": "Curriculum not found"}, 404)
 
     return json_response({
-        "id": row.id,
-        "job_title": row.job_title,
+        "id": row.id, "job_title": row.job_title,
         "modules": json.loads(row.modules_json),
         "required_skills": json.loads(row.required_skills_json),
     })
 
+
+# ── Enrollment ────────────────────────────────────────────────────
 
 async def handle_enroll(request, env):
     text = await request.text()
@@ -234,27 +188,30 @@ async def handle_enroll(request, env):
     if not student_id or not curriculum_id:
         return json_response({"error": "student_id and curriculum_id are required"}, 400)
 
-    student = await env.DB.prepare(
-        "SELECT id FROM students WHERE id = ?"
-    ).bind(student_id).first()
-
-    curriculum = await env.DB.prepare(
-        "SELECT id FROM curricula WHERE id = ?"
+    student = await env.DB.prepare("SELECT id FROM students WHERE id = ?").bind(student_id).first()
+    curriculum_row = await env.DB.prepare(
+        "SELECT id, job_title, modules_json, required_skills_json FROM curricula WHERE id = ?"
     ).bind(curriculum_id).first()
 
-    if not student or not curriculum:
+    if not student or not curriculum_row:
         return json_response({"error": "Student or curriculum not found"}, 404)
 
-    result = await env.DB.prepare("""
-        INSERT INTO enrollments (student_id, curriculum_id)
-        VALUES (?, ?)
-        RETURNING id
-    """).bind(student_id, curriculum_id).first()
+    result = await env.DB.prepare(
+        "INSERT INTO enrollments (student_id, curriculum_id) VALUES (?, ?) RETURNING id"
+    ).bind(student_id, curriculum_id).first()
+
+    curriculum_dict = {
+        "job_title": curriculum_row.job_title,
+        "required_skills": json.loads(curriculum_row.required_skills_json or "[]"),
+        "modules": json.loads(curriculum_row.modules_json or "[]"),
+    }
+    diagnostic = await agents.generate_diagnostic(env, curriculum_dict)
+    questions = diagnostic.get("questions", [])
 
     return json_response({
         "enrollment_id": result.id,
         "message": "Welcome! Let's assess your current knowledge before we begin.",
-        "diagnostic_questions": STUB_DIAGNOSTIC,
+        "diagnostic_questions": questions,
     }, 201)
 
 
@@ -268,39 +225,54 @@ async def handle_diagnostic_submit(request, env):
         return json_response({"error": "enrollment_id is required"}, 400)
 
     enrollment = await env.DB.prepare(
-        "SELECT id, current_module_index, mastery_scores_json FROM enrollments WHERE id = ?"
+        "SELECT id, mastery_scores_json FROM enrollments WHERE id = ?"
     ).bind(enrollment_id).first()
 
     if not enrollment:
         return json_response({"error": "Enrollment not found"}, 404)
 
-    # Stub scoring: award partial credit for any answer provided
-    # Real assessment agent evaluation replaces this in Phase 4
-    mastery_scores = json.loads(enrollment.mastery_scores_json or "{}")
-    for answer in answers:
-        skill = answer.get("skill_tested", "")
-        if skill and answer.get("answer", "").strip():
-            mastery_scores[skill] = 25.0  # baseline starting score
+    curriculum_row = await env.DB.prepare("""
+        SELECT c.job_title, c.modules_json, c.required_skills_json
+        FROM curricula c JOIN enrollments e ON e.curriculum_id = c.id WHERE e.id = ?
+    """).bind(enrollment_id).first()
 
+    curriculum_dict = {
+        "job_title": curriculum_row.job_title,
+        "required_skills": json.loads(curriculum_row.required_skills_json or "[]"),
+        "modules": json.loads(curriculum_row.modules_json or "[]"),
+    }
+
+    # Generate questions to evaluate against (regenerate same set)
+    diagnostic = await agents.generate_diagnostic(env, curriculum_dict)
+    questions = diagnostic.get("questions", [])
+    assessment = await agents.evaluate_diagnostic(env, questions, answers)
+    start_module = agents.determine_start_module(assessment, curriculum_dict)
+
+    # Build mastery scores from assessment results
+    mastery_scores = {}
+    for r in assessment.get("results", []):
+        skill = r.get("skill_tested", "")
+        if skill:
+            mastery_scores[skill] = r.get("score", 0)
+
+    required_skills = curriculum_dict["required_skills"]
     job_readiness = round(
-        sum(mastery_scores.values()) / len(mastery_scores) if mastery_scores else 0.0, 1
+        sum(mastery_scores.get(s, 0) for s in required_skills) / len(required_skills)
+        if required_skills else 0.0, 1
     )
-    start_module = 0
 
     await env.DB.prepare("""
-        UPDATE enrollments
-        SET mastery_scores_json = ?, job_readiness_score = ?, current_module_index = ?
+        UPDATE enrollments SET mastery_scores_json = ?, job_readiness_score = ?, current_module_index = ?
         WHERE id = ?
-    """).bind(
-        json.dumps(mastery_scores),
-        job_readiness,
-        start_module,
-        enrollment_id,
-    ).run()
+    """).bind(json.dumps(mastery_scores), job_readiness, start_module, enrollment_id).run()
+
+    modules = curriculum_dict["modules"]
+    starting_topic = modules[start_module]["topic"] if start_module < len(modules) else "N/A"
 
     return json_response({
-        "assessment": "Diagnostic complete. Starting from module 0.",
+        "assessment": assessment.get("overall_assessment", {}).get("summary", "Diagnostic complete."),
         "starting_module": start_module,
+        "starting_topic": starting_topic,
         "job_readiness_score": job_readiness,
     })
 
@@ -308,7 +280,6 @@ async def handle_diagnostic_submit(request, env):
 # ── Helpers ───────────────────────────────────────────────────────
 
 def update_mastery(mastery_scores, skill, result):
-    """Spaced-repetition mastery update — mirrors the original SQLAlchemy model method."""
     current = mastery_scores.get(skill, 0)
     if result == "correct":
         new_score = min(100, current + 15)
@@ -321,7 +292,6 @@ def update_mastery(mastery_scores, skill, result):
 
 
 def compute_job_readiness(mastery_scores, required_skills):
-    """Weighted average mastery across required skills."""
     if not required_skills:
         return 0.0
     total = sum(mastery_scores.get(skill, 0) for skill in required_skills)
@@ -343,18 +313,7 @@ def serialize_session(session, module, chat_messages=None):
     }
 
 
-# ── Session handlers ──────────────────────────────────────────────
-
-STUB_LESSON = "This lesson content will be generated by the AI tutor in Phase 4."
-STUB_EXERCISES = [
-    {
-        "id": "ex1",
-        "question": "Explain the concept covered in this module in your own words.",
-        "sample_answer": "A thorough explanation covering the key points.",
-        "skill_tested": "Comprehension",
-    }
-]
-
+# ── Sessions ──────────────────────────────────────────────────────
 
 async def handle_session_start(request, env):
     text = await request.text()
@@ -367,9 +326,7 @@ async def handle_session_start(request, env):
     enrollment = await env.DB.prepare("""
         SELECT e.id, e.student_id, e.current_module_index, e.mastery_scores_json,
                c.modules_json, c.job_title
-        FROM enrollments e
-        JOIN curricula c ON c.id = e.curriculum_id
-        WHERE e.id = ?
+        FROM enrollments e JOIN curricula c ON c.id = e.curriculum_id WHERE e.id = ?
     """).bind(enrollment_id).first()
 
     if not enrollment:
@@ -383,14 +340,13 @@ async def handle_session_start(request, env):
 
     module = modules[module_index]
 
-    # Try to resume an existing open session for this module
+    # Resume open session if one exists with content
     open_session = await env.DB.prepare("""
         SELECT id, lesson_text, exercises_json, current_exercise_index,
                remediation_round, focus_concepts_json, module_index
         FROM learning_sessions
         WHERE enrollment_id = ? AND module_index = ? AND completed = 0
-        ORDER BY started_at DESC
-        LIMIT 1
+        ORDER BY started_at DESC LIMIT 1
     """).bind(enrollment_id, module_index).first()
 
     if open_session and open_session.lesson_text and open_session.exercises_json:
@@ -398,7 +354,6 @@ async def handle_session_start(request, env):
             SELECT id, role, content, mode, exercise_id, created_at
             FROM chat_messages WHERE session_id = ? ORDER BY created_at ASC
         """).bind(open_session.id).all()
-
         chat_messages = [
             {"id": m.id, "role": m.role, "content": m.content,
              "mode": m.mode, "exercise_id": m.exercise_id, "created_at": m.created_at}
@@ -406,8 +361,21 @@ async def handle_session_start(request, env):
         ]
         return json_response(serialize_session(open_session, module, chat_messages))
 
-    # No open session — create a new one with stub content
-    # LLM calls (generate_exercises + generate_deep_lesson) replace the stubs in Phase 4
+    # Generate fresh content via LLM
+    mastery = json.loads(enrollment.mastery_scores_json or "{}")
+    mastery_score = mastery.get(module.get("topic", ""), 0)
+
+    exercises_data = await agents.generate_exercises(
+        env, module=module, job_title=enrollment.job_title,
+        mastery_score=mastery_score, num_exercises=3
+    )
+    exercises_list = exercises_data.get("exercises", [])
+
+    lesson = await agents.generate_deep_lesson(
+        env, module=module, exercises=exercises_list,
+        job_title=enrollment.job_title, mastery_score=mastery_score
+    )
+
     result = await env.DB.prepare("""
         INSERT INTO learning_sessions
             (student_id, enrollment_id, topic, module_index, lesson_text, exercises_json,
@@ -416,25 +384,15 @@ async def handle_session_start(request, env):
         RETURNING id, lesson_text, exercises_json, current_exercise_index,
                   remediation_round, focus_concepts_json, module_index
     """).bind(
-        enrollment.student_id,
-        enrollment_id,
-        module.get("topic", ""),
-        module_index,
-        STUB_LESSON,
-        json.dumps(STUB_EXERCISES),
+        enrollment.student_id, enrollment_id, module.get("topic", ""),
+        module_index, lesson, json.dumps(exercises_list)
     ).first()
 
     return json_response({
-        "session_id": result.id,
-        "module": module,
-        "module_index": module_index,
-        "lesson": result.lesson_text,
-        "exercises": json.loads(result.exercises_json),
-        "current_exercise_index": 0,
-        "remediation_round": 0,
-        "focus_concepts": [],
-        "chat_messages": [],
-        "is_resumed": False,
+        "session_id": result.id, "module": module, "module_index": module_index,
+        "lesson": result.lesson_text, "exercises": json.loads(result.exercises_json),
+        "current_exercise_index": 0, "remediation_round": 0,
+        "focus_concepts": [], "chat_messages": [], "is_resumed": False,
     })
 
 
@@ -445,8 +403,7 @@ async def handle_get_session(session_id, env):
                c.modules_json
         FROM learning_sessions s
         JOIN enrollments e ON e.id = s.enrollment_id
-        JOIN curricula c ON c.id = e.curriculum_id
-        WHERE s.id = ?
+        JOIN curricula c ON c.id = e.curriculum_id WHERE s.id = ?
     """).bind(session_id).first()
 
     if not session:
@@ -486,48 +443,51 @@ async def handle_session_answer(request, env):
         return json_response({"error": "Session not found"}, 404)
 
     enrollment = await env.DB.prepare(
-        "SELECT id, mastery_scores_json, job_readiness_score FROM enrollments WHERE id = ?"
+        "SELECT id, mastery_scores_json FROM enrollments WHERE id = ?"
     ).bind(session.enrollment_id).first()
 
     curriculum = await env.DB.prepare("""
-        SELECT c.required_skills_json FROM curricula c
-        JOIN enrollments e ON e.curriculum_id = c.id
-        WHERE e.id = ?
+        SELECT c.required_skills_json, c.job_title FROM curricula c
+        JOIN enrollments e ON e.curriculum_id = c.id WHERE e.id = ?
     """).bind(session.enrollment_id).first()
 
-    # Stub evaluation — LLM call replaces this in Phase 4
-    evaluation = {"result": "correct", "score": 80, "feedback": "Good answer! (stub)"}
+    exercise = {
+        "id": body.get("exercise_id", ""),
+        "question": body.get("question", ""),
+        "sample_answer": body.get("sample_answer", ""),
+        "skill_tested": skill_tested,
+    }
+
+    evaluation = await agents.evaluate_answer(env, exercise, student_answer, curriculum.job_title)
 
     await env.DB.prepare("""
         INSERT INTO exercise_attempts (session_id, question, student_answer, result, feedback, skill_tested)
         VALUES (?, ?, ?, ?, ?, ?)
-    """).bind(
-        session_id,
-        body.get("question", ""),
-        student_answer,
-        evaluation["result"],
-        evaluation["feedback"],
-        skill_tested,
-    ).run()
+    """).bind(session_id, body.get("question", ""), student_answer,
+              evaluation.get("result", "incorrect"), evaluation.get("feedback", ""), skill_tested).run()
 
     mastery_scores = json.loads(enrollment.mastery_scores_json or "{}")
-    update_mastery(mastery_scores, skill_tested, evaluation["result"])
+    update_mastery(mastery_scores, skill_tested, evaluation.get("result", "incorrect"))
     required_skills = json.loads(curriculum.required_skills_json or "[]")
     job_readiness = compute_job_readiness(mastery_scores, required_skills)
     new_exercise_index = (session.current_exercise_index or 0) + 1
 
-    await env.DB.prepare("""
-        UPDATE enrollments SET mastery_scores_json = ?, job_readiness_score = ? WHERE id = ?
-    """).bind(json.dumps(mastery_scores), job_readiness, session.enrollment_id).run()
+    await env.DB.prepare(
+        "UPDATE enrollments SET mastery_scores_json = ?, job_readiness_score = ? WHERE id = ?"
+    ).bind(json.dumps(mastery_scores), job_readiness, session.enrollment_id).run()
 
-    await env.DB.prepare("""
-        UPDATE learning_sessions SET current_exercise_index = ? WHERE id = ?
-    """).bind(new_exercise_index, session_id).run()
+    await env.DB.prepare(
+        "UPDATE learning_sessions SET current_exercise_index = ? WHERE id = ?"
+    ).bind(new_exercise_index, session_id).run()
 
     return json_response({
-        "result": evaluation["result"],
-        "score": evaluation["score"],
-        "feedback": evaluation["feedback"],
+        "result": evaluation.get("result", "incorrect"),
+        "score": evaluation.get("score", 0),
+        "feedback": evaluation.get("feedback", ""),
+        "what_was_good": evaluation.get("what_was_good", ""),
+        "what_to_improve": evaluation.get("what_to_improve", ""),
+        "follow_up_tip": evaluation.get("follow_up_tip", ""),
+        "missed_concept": evaluation.get("missed_concept", ""),
         "new_mastery_score": mastery_scores.get(skill_tested, 0),
         "job_readiness_score": job_readiness,
         "current_exercise_index": new_exercise_index,
@@ -563,35 +523,62 @@ async def handle_session_complete(request, env):
     module = modules[session.module_index] if session.module_index < len(modules) else {}
     mastery = mastery_scores.get(module.get("topic", ""), 0)
 
-    # Stub advancement logic — always advance for now; real logic uses LLM in Phase 4
-    advance = True
-    reason = "Stub: auto-advancing to next module."
-    next_module = None
+    attempts = await env.DB.prepare(
+        "SELECT result FROM exercise_attempts WHERE session_id = ?"
+    ).bind(session_id).all()
+    results = [a.result for a in (attempts.results if attempts else []) if a.result]
 
-    await env.DB.prepare(
-        "UPDATE learning_sessions SET completed = 1 WHERE id = ?"
-    ).bind(session_id).run()
+    advance, reason = agents.should_advance(mastery, results, session.remediation_round or 0)
+
+    await env.DB.prepare("UPDATE learning_sessions SET completed = 1 WHERE id = ?").bind(session_id).run()
+
+    next_module = None
+    remediation_session_id = None
 
     if advance:
-        new_module_index = enrollment.current_module_index + 1
+        new_index = enrollment.current_module_index + 1
         await env.DB.prepare(
             "UPDATE enrollments SET current_module_index = ? WHERE id = ?"
-        ).bind(new_module_index, session.enrollment_id).run()
-        if new_module_index < len(modules):
-            next_module = modules[new_module_index].get("topic")
+        ).bind(new_index, session.enrollment_id).run()
+        if new_index < len(modules):
+            next_module = modules[new_index].get("topic")
+    else:
+        # Create remediation session
+        focus_concepts = [r for r in results if r != "correct"][:5]
+        new_round = (session.remediation_round or 0) + 1
+        rem_exercises = await agents.generate_exercises(
+            env, module=module, job_title=module.get("topic", "candidate"),
+            mastery_score=mastery, num_exercises=3, focus_concepts=focus_concepts
+        )
+        rem_exercises_list = rem_exercises.get("exercises", [])
+        rem_lesson = await agents.generate_deep_lesson(
+            env, module=module, exercises=rem_exercises_list,
+            job_title=module.get("topic", "candidate"), mastery_score=mastery,
+            remediation=True, focus_concepts=focus_concepts, round_number=new_round
+        )
+        rem_result = await env.DB.prepare("""
+            INSERT INTO learning_sessions
+                (student_id, enrollment_id, topic, module_index, lesson_text, exercises_json,
+                 current_exercise_index, completed, remediation_round, focus_concepts_json)
+            VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
+            RETURNING id
+        """).bind(
+            enrollment.id, session.enrollment_id, module.get("topic", ""),
+            session.module_index, rem_lesson, json.dumps(rem_exercises_list),
+            new_round, json.dumps(focus_concepts)
+        ).first()
+        remediation_session_id = rem_result.id
 
     return json_response({
-        "advance": advance,
-        "reason": reason,
-        "mastery_score": mastery,
+        "advance": advance, "reason": reason, "mastery_score": mastery,
         "job_readiness_score": enrollment.job_readiness_score,
         "next_module": next_module,
-        "course_complete": (enrollment.current_module_index + 1) >= len(modules),
-        "remediation_session_id": None,
+        "course_complete": (enrollment.current_module_index + (1 if advance else 0)) >= len(modules),
+        "remediation_session_id": remediation_session_id,
     })
 
 
-# ── Chat handlers ─────────────────────────────────────────────────
+# ── Chat ──────────────────────────────────────────────────────────
 
 async def handle_post_chat(session_id, request, env):
     text = await request.text()
@@ -602,24 +589,49 @@ async def handle_post_chat(session_id, request, env):
     if not message:
         return json_response({"error": "message is required"}, 400)
 
-    session = await env.DB.prepare(
-        "SELECT id FROM learning_sessions WHERE id = ?"
-    ).bind(session_id).first()
+    session = await env.DB.prepare("""
+        SELECT id, lesson_text, exercises_json, current_exercise_index,
+               module_index, enrollment_id FROM learning_sessions WHERE id = ?
+    """).bind(session_id).first()
 
     if not session:
         return json_response({"error": "Session not found"}, 404)
 
-    await env.DB.prepare("""
-        INSERT INTO chat_messages (session_id, role, content, mode) VALUES (?, 'user', ?, ?)
-    """).bind(session_id, message, mode).run()
+    curriculum_row = await env.DB.prepare("""
+        SELECT c.modules_json, c.job_title FROM curricula c
+        JOIN enrollments e ON e.curriculum_id = c.id WHERE e.id = ?
+    """).bind(session.enrollment_id).first()
 
-    # Stub reply — LLM tutor chat replaces this in Phase 4
-    reply = "Thanks for your question! The AI tutor will answer this in Phase 4."
+    modules = json.loads(curriculum_row.modules_json or "[]")
+    module = modules[session.module_index] if session.module_index < len(modules) else {}
+
+    history_rows = await env.DB.prepare("""
+        SELECT role, content FROM chat_messages
+        WHERE session_id = ? AND mode = ? ORDER BY created_at ASC
+    """).bind(session_id, mode).all()
+    history = [{"role": m.role, "content": m.content} for m in (history_rows.results if history_rows else [])]
+
+    current_exercise = None
+    if mode == "practice":
+        exercises = json.loads(session.exercises_json or "[]")
+        idx = session.current_exercise_index or 0
+        if 0 <= idx < len(exercises):
+            current_exercise = exercises[idx]
+
+    await env.DB.prepare(
+        "INSERT INTO chat_messages (session_id, role, content, mode) VALUES (?, 'user', ?, ?)"
+    ).bind(session_id, message, mode).run()
+
+    reply = await agents.chat_with_student(
+        env, student_message=message, history=history,
+        lesson_text=session.lesson_text or "", module=module,
+        job_title=curriculum_row.job_title, mode=mode,
+        current_exercise=current_exercise,
+    )
 
     result = await env.DB.prepare("""
         INSERT INTO chat_messages (session_id, role, content, mode)
-        VALUES (?, 'assistant', ?, ?)
-        RETURNING id, role, content, mode, created_at
+        VALUES (?, 'assistant', ?, ?) RETURNING id, role, content, mode, created_at
     """).bind(session_id, reply, mode).first()
 
     return json_response({
@@ -646,7 +658,7 @@ async def handle_get_chat(session_id, env):
     })
 
 
-# ── Progress handler ──────────────────────────────────────────────
+# ── Progress ──────────────────────────────────────────────────────
 
 async def handle_get_progress(enrollment_id, env):
     enrollment = await env.DB.prepare("""
@@ -654,8 +666,7 @@ async def handle_get_progress(enrollment_id, env):
                c.modules_json, c.required_skills_json, c.job_title, s.name as student_name
         FROM enrollments e
         JOIN curricula c ON c.id = e.curriculum_id
-        JOIN students s ON s.id = e.student_id
-        WHERE e.id = ?
+        JOIN students s ON s.id = e.student_id WHERE e.id = ?
     """).bind(enrollment_id).first()
 
     if not enrollment:
@@ -665,26 +676,20 @@ async def handle_get_progress(enrollment_id, env):
     mastery = json.loads(enrollment.mastery_scores_json or "{}")
     required_skills = json.loads(enrollment.required_skills_json or "[]")
 
-    module_progress = [
-        {
-            "index": i,
-            "topic": m.get("topic", ""),
-            "status": (
-                "complete" if i < enrollment.current_module_index else
-                "current" if i == enrollment.current_module_index else
-                "locked"
-            ),
-            "mastery": mastery.get(m.get("topic", ""), 0),
-            "difficulty": m.get("difficulty"),
-        }
-        for i, m in enumerate(modules)
-    ]
-
     return json_response({
         "student": enrollment.student_name,
         "job_title": enrollment.job_title,
         "job_readiness_score": enrollment.job_readiness_score,
-        "modules": module_progress,
+        "modules": [
+            {
+                "index": i, "topic": m.get("topic", ""),
+                "status": ("complete" if i < enrollment.current_module_index else
+                           "current" if i == enrollment.current_module_index else "locked"),
+                "mastery": mastery.get(m.get("topic", ""), 0),
+                "difficulty": m.get("difficulty"),
+            }
+            for i, m in enumerate(modules)
+        ],
         "mastery_by_skill": mastery,
         "required_skills": required_skills,
     })

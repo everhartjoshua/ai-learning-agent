@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Learning Agent</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f5f7fa; color: #1a1a2e; min-height: 100vh; }
+    header { background: #1a1a2e; color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { font-size: 1.25rem; font-weight: 600; }
+    #nav-info { font-size: 0.875rem; opacity: 0.75; }
+    main { max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .card { background: white; border-radius: 8px; padding: 2rem; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
+    h2 { font-size: 1.4rem; margin-bottom: 1rem; }
+    h3 { font-size: 1.1rem; margin-bottom: 0.75rem; color: #444; }
+    label { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; font-weight: 500; }
+    input[type="text"], input[type="email"], textarea { width: 100%; padding: 0.6rem 0.75rem; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.95rem; margin-bottom: 1rem; font-family: inherit; }
+    textarea { min-height: 120px; resize: vertical; }
+    button { background: #4f46e5; color: white; border: none; padding: 0.6rem 1.4rem; border-radius: 6px; font-size: 0.95rem; cursor: pointer; font-family: inherit; }
+    button:hover { background: #4338ca; }
+    button.secondary { background: #6b7280; }
+    button.secondary:hover { background: #4b5563; }
+    .error { color: #dc2626; font-size: 0.875rem; margin-top: 0.5rem; }
+    .progress-bar-wrap { background: #e5e7eb; border-radius: 9999px; height: 8px; margin: 0.5rem 0 1rem; }
+    .progress-bar { background: #4f46e5; height: 8px; border-radius: 9999px; transition: width 0.4s; }
+    #lesson-text { line-height: 1.75; white-space: pre-wrap; font-size: 0.95rem; }
+    #chat-messages { height: 320px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 6px; padding: 1rem; margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.75rem; }
+    .chat-msg { max-width: 75%; padding: 0.6rem 0.9rem; border-radius: 8px; font-size: 0.9rem; line-height: 1.5; }
+    .chat-msg.user { align-self: flex-end; background: #4f46e5; color: white; }
+    .chat-msg.assistant { align-self: flex-start; background: #f3f4f6; color: #1a1a2e; }
+    #chat-input-row { display: flex; gap: 0.5rem; }
+    #chat-input { flex: 1; margin-bottom: 0; }
+    .exercise-card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 1.25rem; margin-bottom: 1rem; }
+    .badge { display: inline-block; font-size: 0.75rem; padding: 0.2rem 0.6rem; border-radius: 9999px; background: #e0e7ff; color: #4f46e5; margin-bottom: 0.5rem; }
+    .module-row { display: flex; align-items: center; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid #f3f4f6; }
+    .module-status { font-size: 1.1rem; width: 1.5rem; text-align: center; }
+    .module-topic { flex: 1; font-size: 0.9rem; }
+    .module-mastery { font-size: 0.85rem; color: #6b7280; }
+    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
+    .tab { padding: 0.5rem 1.2rem; border-radius: 6px; cursor: pointer; font-size: 0.9rem; background: #e5e7eb; color: #374151; border: none; font-family: inherit; }
+    .tab.active { background: #4f46e5; color: white; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>AI Learning Agent</h1>
+  <span id="nav-info"></span>
+</header>
+
+<main>
+
+  <!-- View: Login -->
+  <div id="view-login" class="view active">
+    <div class="card">
+      <h2>Welcome</h2>
+      <p style="margin-bottom:1.25rem;color:#6b7280;font-size:0.95rem;">Sign in or create an account to start learning.</p>
+      <label>Name</label>
+      <input type="text" id="login-name" placeholder="Your name" />
+      <label>Email</label>
+      <input type="email" id="login-email" placeholder="you@example.com" />
+      <button onclick="handleLogin()">Continue</button>
+      <div id="login-error" class="error"></div>
+    </div>
+  </div>
+
+  <!-- View: Curriculum -->
+  <div id="view-curriculum" class="view">
+    <div class="card">
+      <h2>Create Your Curriculum</h2>
+      <p style="margin-bottom:1.25rem;color:#6b7280;font-size:0.95rem;">Paste a job description and we'll build a personalised learning plan.</p>
+      <label>Job Description</label>
+      <textarea id="jd-input" placeholder="Paste the job description here..."></textarea>
+      <button onclick="handleCreateCurriculum()">Generate Curriculum</button>
+      <div id="curriculum-error" class="error"></div>
+    </div>
+  </div>
+
+  <!-- View: Diagnostic -->
+  <div id="view-diagnostic" class="view">
+    <div class="card">
+      <h2>Knowledge Check</h2>
+      <p style="margin-bottom:1.25rem;color:#6b7280;font-size:0.95rem;">Answer these questions so we can find the right starting point for you.</p>
+      <div id="diagnostic-questions"></div>
+      <button onclick="handleSubmitDiagnostic()">Submit Answers</button>
+      <div id="diagnostic-error" class="error"></div>
+    </div>
+  </div>
+
+  <!-- View: Session -->
+  <div id="view-session" class="view">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+      <div>
+        <span id="session-module-label" style="font-weight:600;font-size:1.1rem;"></span>
+        <span id="session-readiness" style="margin-left:1rem;color:#6b7280;font-size:0.875rem;"></span>
+      </div>
+      <button class="secondary" onclick="handleViewProgress()">View Progress</button>
+    </div>
+    <div class="tabs">
+      <button class="tab active" id="tab-lesson" onclick="switchTab('lesson')">Lesson</button>
+      <button class="tab" id="tab-practice" onclick="switchTab('practice')">Practice</button>
+      <button class="tab" id="tab-chat" onclick="switchTab('chat')">Chat</button>
+    </div>
+    <div id="tab-content-lesson">
+      <div class="card">
+        <div id="lesson-text">Loading lesson...</div>
+      </div>
+      <button onclick="switchTab('practice')">Start Exercises</button>
+    </div>
+    <div id="tab-content-practice" style="display:none;">
+      <div id="exercise-container"></div>
+      <button onclick="handleCompleteSession()" id="btn-complete" style="display:none;">Complete Module</button>
+    </div>
+    <div id="tab-content-chat" style="display:none;">
+      <div class="card">
+        <h3>Ask the AI Tutor</h3>
+        <div id="chat-messages"></div>
+        <div id="chat-input-row">
+          <input type="text" id="chat-input" placeholder="Ask a question about the lesson..."
+            onkeydown="if(event.key==='Enter') handleSendChat()" />
+          <button onclick="handleSendChat()">Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- View: Progress -->
+  <div id="view-progress" class="view">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+        <h2>Your Progress</h2>
+        <button onclick="showView('session')">Back to Lesson</button>
+      </div>
+      <div id="progress-readiness" style="margin-bottom:1rem;"></div>
+      <div id="progress-modules"></div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+const API = "https://learning-agent-api.everhartjoshua.workers.dev";
+
+let state = {
+  student: null,
+  curriculum: null,
+  enrollment: null,
+  session: null,
+  diagnosticQs: [],
+};
+
+function showView(name) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.getElementById("view-" + name).classList.add("active");
+}
+
+function setNavInfo(text) {
+  document.getElementById("nav-info").textContent = text;
+}
+
+function switchTab(name) {
+  ["lesson", "practice", "chat"].forEach(t => {
+    document.getElementById("tab-content-" + t).style.display = t === name ? "block" : "none";
+    document.getElementById("tab-" + t).classList.toggle("active", t === name);
+  });
+}
+
+async function api(method, path, body) {
+  const opts = { method, headers: { "Content-Type": "application/json" } };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(API + path, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+
+async function handleLogin() {
+  const name = document.getElementById("login-name").value.trim();
+  const email = document.getElementById("login-email").value.trim();
+  document.getElementById("login-error").textContent = "";
+  if (!name || !email) { document.getElementById("login-error").textContent = "Name and email are required."; return; }
+  try {
+    state.student = await api("POST", "/students", { name, email });
+    setNavInfo(state.student.name);
+    showView("curriculum");
+  } catch (e) { document.getElementById("login-error").textContent = e.message; }
+}
+
+async function handleCreateCurriculum() {
+  const jd = document.getElementById("jd-input").value.trim();
+  document.getElementById("curriculum-error").textContent = "";
+  if (!jd) { document.getElementById("curriculum-error").textContent = "Please paste a job description."; return; }
+  try {
+    state.curriculum = await api("POST", "/curricula", { job_description: jd });
+    const enroll = await api("POST", "/enroll", { student_id: state.student.id, curriculum_id: state.curriculum.id });
+    state.enrollment = enroll;
+    state.diagnosticQs = enroll.diagnostic_questions;
+    renderDiagnostic(state.diagnosticQs);
+    showView("diagnostic");
+  } catch (e) { document.getElementById("curriculum-error").textContent = e.message; }
+}
+
+function renderDiagnostic(questions) {
+  document.getElementById("diagnostic-questions").innerHTML = questions.map((q, i) => `
+    <div style="margin-bottom:1.25rem;">
+      <label>${i + 1}. ${q.question}</label>
+      <textarea id="diag-${q.question_id}" data-skill="${q.skill_tested}" placeholder="Your answer..."></textarea>
+    </div>
+  `).join("");
+}
+
+async function handleSubmitDiagnostic() {
+  document.getElementById("diagnostic-error").textContent = "";
+  const answers = state.diagnosticQs.map(q => ({
+    question_id: q.question_id,
+    skill_tested: q.skill_tested,
+    answer: document.getElementById("diag-" + q.question_id).value.trim(),
+  }));
+  try {
+    await api("POST", "/diagnostic/submit", { enrollment_id: state.enrollment.enrollment_id, answers });
+    await startSession();
+  } catch (e) { document.getElementById("diagnostic-error").textContent = e.message; }
+}
+
+async function startSession() {
+  const data = await api("POST", "/sessions/start", { enrollment_id: state.enrollment.enrollment_id });
+  if (data.status === "complete") {
+    await handleViewProgress();
+    showView("progress");
+    return;
+  }
+  state.session = data;
+  renderSession(data);
+  showView("session");
+}
+
+function renderSession(data) {
+  document.getElementById("session-module-label").textContent = "Module " + (data.module_index + 1) + ": " + (data.module.topic || "");
+  document.getElementById("session-readiness").textContent = "";
+  document.getElementById("lesson-text").textContent = data.lesson;
+  renderExercises(data.exercises, data.current_exercise_index);
+  const chatBox = document.getElementById("chat-messages");
+  chatBox.innerHTML = "";
+  (data.chat_messages || []).forEach(m => appendChatMessage(m.role, m.content));
+  switchTab("lesson");
+}
+
+function renderExercises(exercises, currentIndex) {
+  const container = document.getElementById("exercise-container");
+  if (!exercises || exercises.length === 0) { container.innerHTML = "<p style='color:#6b7280'>No exercises for this module.</p>"; return; }
+  const ex = exercises[currentIndex];
+  if (!ex) {
+    container.innerHTML = "<p style='color:#16a34a;font-weight:500'>All exercises complete.</p>";
+    document.getElementById("btn-complete").style.display = "inline-block";
+    return;
+  }
+  container.innerHTML = `
+    <div class="exercise-card">
+      <span class="badge">${ex.skill_tested}</span>
+      <p style="margin-bottom:1rem;font-weight:500">${ex.question}</p>
+      <label>Your Answer</label>
+      <textarea id="exercise-answer" placeholder="Type your answer here..."></textarea>
+      <button onclick="handleSubmitAnswer()">Submit Answer</button>
+      <div id="exercise-feedback" style="margin-top:1rem;"></div>
+    </div>
+    <p style="color:#9ca3af;font-size:0.8rem;margin-top:0.5rem">Exercise ${currentIndex + 1} of ${exercises.length}</p>
+  `;
+}
+
+async function handleSubmitAnswer() {
+  const answer = document.getElementById("exercise-answer").value.trim();
+  if (!answer) return;
+  const sessionId = state.session.session_id || state.session.id;
+  const ex = state.session.exercises[state.session.current_exercise_index];
+  try {
+    const result = await api("POST", "/sessions/answer", {
+      session_id: sessionId, exercise_id: ex.id, question: ex.question,
+      sample_answer: ex.sample_answer, skill_tested: ex.skill_tested, student_answer: answer,
+    });
+    const color = result.result === "correct" ? "#16a34a" : result.result === "partial" ? "#d97706" : "#dc2626";
+    document.getElementById("exercise-feedback").innerHTML =
+      `<p style="color:${color};font-weight:500">${result.result.toUpperCase()}</p><p style="margin-top:0.4rem">${result.feedback}</p>`;
+    state.session.current_exercise_index = result.current_exercise_index;
+    document.getElementById("session-readiness").textContent = "Job Readiness: " + result.job_readiness_score + "%";
+    setTimeout(() => renderExercises(state.session.exercises, state.session.current_exercise_index), 2000);
+  } catch (e) {
+    document.getElementById("exercise-feedback").innerHTML = "<p class='error'>" + e.message + "</p>";
+  }
+}
+
+async function handleCompleteSession() {
+  const sessionId = state.session.session_id || state.session.id;
+  try {
+    const result = await api("POST", "/sessions/complete", { session_id: sessionId });
+    if (result.course_complete) {
+      alert("Congratulations! You have completed the full curriculum.");
+      await handleViewProgress();
+      showView("progress");
+    } else {
+      await startSession();
+    }
+  } catch (e) { alert("Error completing session: " + e.message); }
+}
+
+async function handleSendChat() {
+  const input = document.getElementById("chat-input");
+  const message = input.value.trim();
+  if (!message) return;
+  const sessionId = state.session.session_id || state.session.id;
+  input.value = "";
+  appendChatMessage("user", message);
+  try {
+    const result = await api("POST", "/sessions/" + sessionId + "/chat", { message, mode: "lesson" });
+    appendChatMessage("assistant", result.assistant_message.content);
+  } catch (e) { appendChatMessage("assistant", "Sorry, something went wrong. Please try again."); }
+}
+
+function appendChatMessage(role, content) {
+  const box = document.getElementById("chat-messages");
+  const div = document.createElement("div");
+  div.className = "chat-msg " + role;
+  div.textContent = content;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function handleViewProgress() {
+  try {
+    const data = await api("GET", "/progress/" + state.enrollment.enrollment_id);
+    renderProgress(data);
+    showView("progress");
+  } catch (e) { console.error("Failed to load progress", e); }
+}
+
+function renderProgress(data) {
+  document.getElementById("progress-readiness").innerHTML = `
+    <div style="font-size:0.95rem;margin-bottom:0.5rem"><strong>${data.student}</strong> — ${data.job_title}</div>
+    <div style="font-size:0.875rem;color:#6b7280;margin-bottom:0.5rem">Job Readiness Score</div>
+    <div class="progress-bar-wrap"><div class="progress-bar" style="width:${data.job_readiness_score}%"></div></div>
+    <div style="font-size:0.875rem;color:#4f46e5;font-weight:600">${data.job_readiness_score}%</div>
+  `;
+  document.getElementById("progress-modules").innerHTML = data.modules.map(m => `
+    <div class="module-row">
+      <span class="module-status">${m.status === "complete" ? "✅" : m.status === "current" ? "▶" : "🔒"}</span>
+      <span class="module-topic">${m.topic}</span>
+      <span class="module-mastery">${m.mastery > 0 ? m.mastery + "%" : "—"}</span>
+    </div>
+  `).join("");
+}
+</script>
+
+</body>
+</html>

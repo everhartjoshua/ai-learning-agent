@@ -1,4 +1,5 @@
-from js import Response
+from js import Response, Headers, Object
+from pyodide.ffi import to_js
 import json
 
 STUB_DIAGNOSTIC = [
@@ -10,16 +11,37 @@ STUB_DIAGNOSTIC = [
 ]
 
 
+CORS_HEADERS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+}
+
+
+def make_response(body, status=200, extra_headers=None):
+    headers = {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
+    init = to_js({"status": status, "headers": headers}, dict_converter=Object.fromEntries)
+    return Response.new(body, init)
+
+
 def json_response(data, status=200):
-    return Response.new(
-        json.dumps(data),
-        {"status": status, "headers": {"Content-Type": "application/json"}}
-    )
+    return make_response(json.dumps(data), status)
 
 
 async def on_fetch(request, env):
     url = request.url
     method = request.method
+
+    # Handle CORS preflight
+    if method == "OPTIONS":
+        return make_response("ok", 200)
 
     # GET /health
     if "/health" in url and method == "GET":

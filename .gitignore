@@ -88,3 +88,6 @@ Thumbs.db
 .write_test
 .backup-pre-fixes/
 *.bak
+
+# Wrangler local state
+.wrangler/

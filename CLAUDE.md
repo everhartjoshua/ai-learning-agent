@@ -36,7 +36,7 @@ The application logic itself (lesson generation, exercise evaluation, Socratic c
 
 ---
 
-## Current State (Cloudflare Phase 0 — in progress)
+## Current State (Cloudflare — Phase 3 next)
 
 ### Target architecture (Cloudflare)
 
@@ -72,6 +72,11 @@ The application logic itself (lesson generation, exercise evaluation, Socratic c
 | 1     | ✅ complete     | All route handlers ported — students, curricula, enrollment, sessions, chat, progress |
 | 2     | ✅ complete     | D1 schema migration (0001_initial_schema.sql), binding wired in wrangler.toml |
 | 3     | ⚪ next         | Cloudflare Pages frontend — rewrite Streamlit UI as HTML/JS                |
+| 4     | ⚪ pending      | Secrets, environment bindings, Groq integration end-to-end (replaces stubs)|
+| 0     | ✅ complete     | GCP teardown ✅, Wrangler installed ✅, CLAUDE.md updated ✅               |
+| 1     | ✅ complete     | All route handlers ported — students, curricula, enrollment, sessions, chat, progress |
+| 2     | ✅ complete     | D1 schema migration (0001_initial_schema.sql), binding wired in wrangler.toml |
+| 3     | 🔄 next         | Cloudflare Pages frontend — rewrite Streamlit UI as HTML/JS                |
 | 4     | ⚪ pending      | Secrets, environment bindings, Groq integration end-to-end (replaces stubs)|
 | 5     | ⚪ pending      | Terraform (Cloudflare provider) — DNS, D1, KV, Worker routes as IaC       |
 | 6     | ⚪ pending      | GitHub Actions CI/CD — lint, test, `wrangler deploy` on merge              |
@@ -115,6 +120,14 @@ Python codebase. Backend is FastAPI; frontend is Streamlit (to be replaced with 
 - Secrets set via `wrangler secret put <KEY>` — never in `wrangler.toml`
 - `wrangler d1 migrations apply` runs schema migrations against D1
 - Wrangler deploys from source — no Docker images, no container registry
+
+### Workers Python conventions (established last session)
+
+- Always use `request.text()` + `json.loads()` for request bodies — `request.json()` returns a JS object, not a Python dict
+- D1 query results are JS objects — access by attribute (`result.id`) not by key (`result["id"]`)
+- `Response.new()` takes init options as a positional dict, not keyword args: `Response.new(body, {"status": 200, "headers": {...}})`
+- Stubs follow consistent pattern: correct DB writes + placeholder content + comment marking Phase 4 replacement point
+- `wrangler d1 execute --file` is broken on Windows paths — use WSL python3 + sqlite3 for local DB edits
 
 ### ADR format
 

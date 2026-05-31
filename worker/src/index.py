@@ -1,25 +1,97 @@
 from js import Response
 import json
 
+
+def json_response(data, status=200):
+    return Response.new(
+        json.dumps(data),
+        {"status": status, "headers": {"Content-Type": "application/json"}}
+    )
+
+
 async def on_fetch(request, env):
     url = request.url
     method = request.method
 
-    if url.endswith("/") and method == "GET":
-        data = {"name": "learning-agent-api", "version": "0.1.0"}
-        return Response.new(
-            json.dumps(data),
-            {"status": 200, "headers": {"Content-Type": "application/json"}}
-        )
-
+    # GET /health
     if "/health" in url and method == "GET":
-        data = {"status": "ok", "service": "learning-agent-api"}
-        return Response.new(
-            json.dumps(data),
-            {"status": 200, "headers": {"Content-Type": "application/json"}}
-        )
+        return json_response({"status": "ok", "service": "learning-agent-api"})
 
-    return Response.new(
-        json.dumps({"error": "not found"}),
-        {"status": 404, "headers": {"Content-Type": "application/json"}}
-    )
+    # POST /students
+    if url.endswith("/students") and method == "POST":
+        return await handle_create_student(request, env)
+
+    # GET /students/{id}
+    if "/students/" in url and method == "GET":
+        student_id = int(url.split("/students/")[1].split("?")[0])
+        return await handle_get_student(student_id, env)
+
+    return json_response({"error": "not found"}, 404)
+
+
+async def handle_create_student(request, env):
+    text = await request.text()
+    body = json.loads(text)
+    name = body.get("name", "").strip()
+    email = body.get("email", "").strip()
+
+    if not name or not email:
+        return json_response({"error": "name and email are required"}, 400)
+
+    # Upsert: return existing student if email already registered
+    existing = await env.DB.prepare(
+        "SELECT id, name, email FROM students WHERE email = ?"
+    ).bind(email).first()
+
+    if existing:
+        return json_response({
+            "id": existing.id,
+            "name": existing.name,
+            "email": existing.email,
+        })
+
+    result = await env.DB.prepare(
+        "INSERT INTO students (name, email) VALUES (?, ?) RETURNING id, name, email"
+    ).bind(name, email).first()
+
+    return json_response({
+        "id": result.id,
+        "name": result.name,
+        "email": result.email,
+    }, 201)
+
+
+async def handle_get_student(student_id, env):
+    student = await env.DB.prepare(
+        "SELECT id, name, email FROM students WHERE id = ?"
+    ).bind(student_id).first()
+
+    if not student:
+        return json_response({"error": "Student not found"}, 404)
+
+    enrollments = await env.DB.prepare("""
+        SELECT e.id, e.curriculum_id, e.job_readiness_score,
+               e.current_module_index, e.enrolled_at, e.last_active_at,
+               c.job_title
+        FROM enrollments e
+        JOIN curricula c ON c.id = e.curriculum_id
+        WHERE e.student_id = ?
+    """).bind(student_id).all()
+
+    return json_response({
+        "id": student.id,
+        "name": student.name,
+        "email": student.email,
+        "enrollments": [
+            {
+                "id": e.id,
+                "curriculum_id": e.curriculum_id,
+                "job_title": e.job_title,
+                "job_readiness_score": e.job_readiness_score,
+                "current_module": e.current_module_index,
+                "enrolled_at": e.enrolled_at,
+                "last_active_at": e.last_active_at,
+            }
+            for e in (enrollments.results if enrollments else [])
+        ]
+    })

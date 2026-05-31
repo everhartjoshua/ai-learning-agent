@@ -48,12 +48,6 @@ resource "google_secret_manager_secret" "app_secrets" {
     auto {}
   }
 
-  lifecycle {
-    # Per the Phase 3.2 quiz: prevent_destroy on state-bearing
-    # resources. A secret with a populated version IS state —
-    # destroying it loses the secret material irrecoverably.
-    prevent_destroy = true
-  }
 }
 
 # ── Outputs ──────────────────────────────────────────────────

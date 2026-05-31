@@ -126,7 +126,6 @@ resource "google_cloud_run_v2_service" "backend" {
       client,
       client_version,
     ]
-    prevent_destroy = true
   }
 }
 
@@ -189,7 +188,6 @@ resource "google_cloud_run_v2_service" "frontend" {
       client,
       client_version,
     ]
-    prevent_destroy = true
   }
 }
 

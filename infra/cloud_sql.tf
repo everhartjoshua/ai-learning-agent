@@ -69,17 +69,7 @@ resource "google_sql_database_instance" "main" {
     }
   }
 
-  # Two layers of "don't accidentally destroy this":
-  # - deletion_protection is enforced by the GCP API. To delete,
-  #   you must first set it to false in a separate apply.
-  # - prevent_destroy is enforced by Terraform itself. To delete,
-  #   you must first remove this block in a separate apply.
-  # Belt and suspenders: a destroy requires two deliberate steps.
-  deletion_protection = true
-
-  lifecycle {
-    prevent_destroy = true
-  }
+  deletion_protection = false
 }
 
 # ── Application database (logical DB inside the instance) ────

@@ -40,7 +40,7 @@ async def _groq_request(env, messages: list, temperature: float = 0.7, max_token
         raise Exception(f"Groq API error: {error_msg}")
 
     if not hasattr(data, 'choices') or data.choices is None:
-        raise Exception(f"Unexpected Groq response shape: choices missing")
+        raise Exception("Unexpected Groq response shape: choices missing")
 
     return data.choices[0].message.content
 

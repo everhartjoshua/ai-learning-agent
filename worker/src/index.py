@@ -26,6 +26,15 @@ async def on_fetch(request, env):
         student_id = int(url.split("/students/")[1].split("?")[0])
         return await handle_get_student(student_id, env)
 
+    # POST /curricula
+    if url.endswith("/curricula") and method == "POST":
+        return await handle_create_curriculum(request, env)
+
+    # GET /curricula/{id}
+    if "/curricula/" in url and method == "GET":
+        curriculum_id = int(url.split("/curricula/")[1].split("?")[0])
+        return await handle_get_curriculum(curriculum_id, env)
+
     return json_response({"error": "not found"}, 404)
 
 
@@ -94,4 +103,52 @@ async def handle_get_student(student_id, env):
             }
             for e in (enrollments.results if enrollments else [])
         ]
+    })
+
+
+async def handle_create_curriculum(request, env):
+    text = await request.text()
+    body = json.loads(text)
+    job_description = body.get("job_description", "").strip()
+
+    if not job_description:
+        return json_response({"error": "job_description is required"}, 400)
+
+    # LLM call will go here in Phase 4 — stub for now
+    job_title = "Placeholder Title"
+    modules = []
+    required_skills = []
+
+    result = await env.DB.prepare("""
+        INSERT INTO curricula (job_title, job_description, modules_json, required_skills_json)
+        VALUES (?, ?, ?, ?)
+        RETURNING id, job_title
+    """).bind(
+        job_title,
+        job_description,
+        json.dumps(modules),
+        json.dumps(required_skills),
+    ).first()
+
+    return json_response({
+        "id": result.id,
+        "job_title": result.job_title,
+        "modules": modules,
+        "required_skills": required_skills,
+    }, 201)
+
+
+async def handle_get_curriculum(curriculum_id, env):
+    row = await env.DB.prepare(
+        "SELECT id, job_title, modules_json, required_skills_json FROM curricula WHERE id = ?"
+    ).bind(curriculum_id).first()
+
+    if not row:
+        return json_response({"error": "Curriculum not found"}, 404)
+
+    return json_response({
+        "id": row.id,
+        "job_title": row.job_title,
+        "modules": json.loads(row.modules_json),
+        "required_skills": json.loads(row.required_skills_json),
     })

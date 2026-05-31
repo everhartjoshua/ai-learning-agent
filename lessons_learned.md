@@ -302,6 +302,43 @@ A running list of one-liners and short framings worth memorizing for interview c
 
 ---
 
+## Cloudflare Workers
+
+### The JS bridge rule — Python methods don't work on JS objects
+**Surfaced in:** Phase 1, Workers route handlers.
+**Problem:** `request.json()` returns a JavaScript object, not a Python dict. Calling `.get()` on it raises `AttributeError: get`. Same class of issue with `Response.new()` — passing keyword arguments like `status=404` silently fails because the JS `Response` constructor takes a positional init object, not Python kwargs.
+**Resolution:** Always use `request.text()` + `json.loads()` for request bodies. Pass `Response.new()` options as a second positional dict argument: `Response.new(body, {"status": 404, "headers": {...}})`. Access D1 result objects by attribute (`result.id`), not by key.
+**Takeaway:** **In Workers Python, anything the runtime hands you is a JS object until proven otherwise.** The Workers Python runtime runs on Pyodide — a bridge between Python and JavaScript's V8 engine. When a value crosses that bridge, Python methods that expect native Python types will fail. The rule: if Cloudflare gave it to you, call `.text()` and parse it yourself, or access it by attribute. Interview phrasing: *"Workers Python runs on Pyodide — a V8/Python bridge. Any value the runtime hands you is a JS object; you can't use Python dict methods on it directly."*
+
+### `wrangler dev` is local-only — `--remote` is production
+**Surfaced in:** Phase 2, D1 migrations.
+**Problem:** `wrangler d1 migrations apply` without a flag defaults to `--local`, which applies to a local SQLite file in `.wrangler/state/`. The live Cloudflare D1 database is unaffected.
+**Resolution:** `--local` for dev, `--remote` for production. The flags are symmetric across all Wrangler D1 commands.
+**Takeaway:** **Wrangler's local/remote split is the Cloudflare equivalent of a dev/prod environment boundary.** Same migration files, same commands, different targets. The local SQLite file lives in `.wrangler/state/v3/d1/` — it's not shared and not committed (goes in `.gitignore`). Interview phrasing: *"Wrangler's `--local` flag gives you a full D1 emulator locally for development without touching production data."*
+
+### `wrangler d1 execute --file` is broken on Windows
+**Surfaced in:** Phase 2, test data setup.
+**Problem:** `wrangler d1 execute learning-agent-db --local --file path/to/file.sql` fails with "Unable to read SQL text file" on both relative and absolute Windows paths.
+**Resolution:** Use WSL Python to edit the local SQLite file directly: `wsl python3 -c "import sqlite3; db = sqlite3.connect('/mnt/c/..path../file.sqlite'); db.execute('...'); db.commit()"`. Find the SQLite file path first with `wsl python3 -c "import glob; print(glob.glob('/mnt/c/.../.wrangler/state/v3/d1/**/*.sqlite', recursive=True))"`.
+**Takeaway:** Wrangler has rough edges on Windows — particularly around path handling. WSL is the reliable escape hatch for anything Wrangler's Windows CLI mishandles.
+
+### Stub first, wire later — the discipline of deferred LLM integration
+**Surfaced in:** Phase 1, all route handlers.
+**Problem:** Every FastAPI route that calls an agent (curriculum generation, exercise generation, lesson generation, answer evaluation, chat) needs a Groq API call that can't run in Workers Python yet. Building the full LLM integration before the routing and DB layers are validated adds too many variables.
+**Resolution:** Stub all LLM call sites with hardcoded responses that have the correct shape. Mark each stub with a comment: `# LLM call replaces this in Phase 4`. Wire the routing and DB layer first, verify end-to-end with stubs, then replace stubs one at a time.
+**Takeaway:** **Decompose infrastructure from application logic.** Getting the request lifecycle, URL routing, D1 queries, and response shape correct is independent of what fills the response. Validating the two layers separately means when the LLM integration breaks something, you know exactly where to look. Interview phrasing: *"Stub-first development lets you validate the infrastructure layer independently of the application logic — the two concerns have different failure modes and different debugging paths."*
+
+---
+
+## Interview-Ready Phrasings (Cloudflare additions)
+
+- *"Workers Python runs on Pyodide — a V8/Python bridge. Any value the runtime hands you is a JS object."* (Phase 1)
+- *"Wrangler's `--local` flag gives you a full D1 emulator locally without touching production data."* (Phase 2)
+- *"Workers have no persistent process — no global state survives across requests. Everything that needs to persist goes into D1, KV, or R2."* (Phase 0 orientation)
+- *"The fetch handler is the entire program — no ASGI server, no port binding, no uvicorn. Cloudflare calls your function, you return a response."* (Phase 0 orientation)
+- *"Stub-first development validates the infrastructure layer independently of the application logic."* (Phase 1)
+- *"The binding model is how Workers access Cloudflare resources — D1 shows up as `env.DB`, secrets as `env.GROQ_API_KEY`. The Worker never constructs a connection string."* (Phase 1–2)
+
 ## Maintenance
 
 Add to this file at the end of every session. Format: surface the issue, name the problem, name the resolution, name the takeaway. New "interview-ready phrasings" go at the bottom of that section.

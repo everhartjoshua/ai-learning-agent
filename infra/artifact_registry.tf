@@ -69,9 +69,7 @@ resource "google_artifact_registry_repository" "service_repos" {
   # images). prevent_destroy halts the apply with an error so a
   # human has to deliberately remove the lifecycle block first.
   # Cheap insurance against typos and bad merges.
-  lifecycle {
-    prevent_destroy = true
-  }
+
 }
 
 # ── Outputs ──────────────────────────────────────────────────

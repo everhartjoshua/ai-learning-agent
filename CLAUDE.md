@@ -6,9 +6,9 @@ Pre-load this file at the start of every session to skip the cold-start cost of 
 
 ## Project
 
-**AI Learning Agent → GCP Migration.** A personalized-learning Streamlit + FastAPI application originally built as a Python project; being migrated onto GCP using Infrastructure-as-Code, GitHub Actions CI/CD, and Cloud Monitoring — explicitly as a learning project that will become an interview portfolio piece for the **IT Infrastructure Engineer II** role.
+**AI Learning Agent → Cloudflare Migration.** A personalized-learning application originally built as Streamlit + FastAPI + Postgres, first migrated to GCP (Phases 0–3, now decommissioned), and now being re-platformed onto Cloudflare — using Cloudflare Workers (Python runtime), Cloudflare Pages, D1 (SQLite), Workers Secrets, Terraform (Cloudflare provider), Wrangler CLI, and GitHub Actions CI/CD. Explicitly a learning project and interview portfolio piece for the **IT Infrastructure Engineer II** role.
 
-The application logic itself (lesson generation, exercise evaluation, Socratic chatbot) is stable and not the primary focus. The *infrastructure* and *deployment pipeline* are the focus.
+The application logic itself (lesson generation, exercise evaluation, Socratic chatbot) is stable. The *infrastructure*, *deployment pipeline*, and *platform migration story* are the focus.
 
 ---
 
@@ -18,8 +18,9 @@ The application logic itself (lesson generation, exercise evaluation, Socratic c
 - **Email:** everhart.joshua@gmail.com
 - **Background:** 15+ years of enterprise infrastructure experience. **CI/CD, GitHub Actions, and Terraform are new** — treat as a first-time learner for those specifically.
 - **Target role:** IT Infrastructure Engineer II (JD shared in conversation; covers GitHub administration, GitHub Actions CI/CD, IaC, AI-augmented engineering, Vercel/GCP deployment).
-- **Local environment:** Windows 11 + PowerShell + WSL2 (Ubuntu) + Docker Desktop + git + gcloud + Terraform.
-- **GCP project:** `ai-learning-agent-496621` in `us-central1` (zone `us-central1-a`), project number `619438002312`. Free trial credits ($300).
+- **Local environment:** Windows 11 + PowerShell + WSL2 (Ubuntu) + Docker Desktop + git + Terraform + Wrangler 4.95.0.
+- **GCP project:** `ai-learning-agent-496621` — **fully decommissioned** (terraform destroy complete, state bucket deleted).
+- **Cloudflare account:** everhart.joshua@gmail.com — free tier. Wrangler authenticated.
 - **GitHub:** `everhartjoshua/ai-learning-agent` (public repo, branch protection on `main`, squash-merge workflow).
 
 ---
@@ -35,80 +36,55 @@ The application logic itself (lesson generation, exercise evaluation, Socratic c
 
 ---
 
-## Current State (end of Phase 3)
+## Current State (Cloudflare Phase 0 — in progress)
 
-### Architecture deployed in GCP
+### Target architecture (Cloudflare)
 
 ```
-                                ┌─────────────────────┐
-                                │   GitHub Actions    │  (Phase 4 — pending)
-                                │   (CI/CD pipelines) │
-                                └──────────┬──────────┘
-                                           │ WIF (no static keys)
-                                           ▼
-┌──────────────────────────────────────────────────────────────────┐
-│                          GCP Project                              │
-│                                                                   │
-│  ┌─────────────┐   ┌─────────────┐   ┌─────────────────────────┐ │
-│  │  Frontend   │──▶│   Backend   │──▶│  Cloud SQL Postgres     │ │
-│  │ (Streamlit, │   │  (FastAPI,  │   │  (db-f1-micro, ZONAL)   │ │
-│  │  public)    │   │  IAM-only)  │   └─────────────────────────┘ │
-│  │  Cloud Run  │   │  Cloud Run  │   ┌─────────────────────────┐ │
-│  └─────────────┘   └──────┬──────┘──▶│   Secret Manager        │ │
-│         ▲                 │           │  (GROQ_API_KEY, DB_URL) │ │
-│         │                 │           └─────────────────────────┘ │
-│         │                 ▼           ┌─────────────────────────┐ │
-│         │           ┌─────────┐       │   Artifact Registry     │ │
-│         └───────────│  Groq   │       │   (backend + frontend)  │ │
-│                     │   LLM   │       └─────────────────────────┘ │
-│                     └─────────┘                                   │
-│                                                                   │
-│  ┌──────────────────────────────────────────────────────────┐    │
-│  │  Cloud Monitoring: dashboard + 5 alert policies          │    │
-│  └──────────────────────────────────────────────────────────┘    │
-└──────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│                    Cloudflare Network                            │
+│                                                                  │
+│  ┌─────────────────┐      ┌──────────────────────────────────┐  │
+│  │  Cloudflare     │─────▶│  Cloudflare Workers              │  │
+│  │  Pages          │      │  (Python runtime — API handlers) │  │
+│  │  (Frontend UI)  │      └──────────────┬───────────────────┘  │
+│  └─────────────────┘                     │                       │
+│                         ┌────────────────┼──────────────┐       │
+│                         ▼                ▼              ▼       │
+│                    ┌─────────┐    ┌──────────┐   ┌──────────┐  │
+│                    │   D1    │    │  Workers  │   │  Groq    │  │
+│                    │(SQLite) │    │  Secrets  │   │  (ext.)  │  │
+│                    └─────────┘    └──────────┘   └──────────┘  │
+│                                                                  │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │  Terraform (Cloudflare provider): DNS, D1, KV, routes   │    │
+│  │  Wrangler CLI: Workers + Pages deploys                   │    │
+│  │  GitHub Actions: CI lint/test + CD via Wrangler          │    │
+│  └─────────────────────────────────────────────────────────┘    │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-### Phase status
+### Phase status (Cloudflare migration)
 
-| Phase | Status      | Output                                                                  |
-| ----- | ----------- | ----------------------------------------------------------------------- |
-| 0     | ✅ complete | GitHub repo + branch protection, gcloud/Terraform/Docker installed     |
-| 1     | ✅ complete | Backend + frontend Dockerfiles + docker-compose for local dev          |
-| 2     | ✅ complete | Six ADRs in `docs/adr/`                                                |
-| 3     | ✅ complete | Nine .tf files in `infra/` — full GCP environment provisioned via IaC  |
-| 4     | ⚪ next     | GitHub Actions CI workflows (lint, test, terraform plan on PR)         |
-| 5     | ⚪ pending  | CD pipeline — build, push, deploy to Cloud Run                         |
-| 6     | ⚪ pending  | Monitoring dashboard + alerting + audit trail (Terraform part done)    |
-| 7     | ⚪ pending  | Runbooks, ADR catalog, architecture diagram, interview write-up        |
+| Phase | Status          | Output                                                                     |
+| ----- | --------------- | -------------------------------------------------------------------------- |
+| 0     | 🔄 in progress  | GCP teardown ✅, Wrangler installed ✅, ADRs + repo cleanup pending        |
+| 1     | ⚪ next         | Cloudflare Workers Python backend — port FastAPI route handlers            |
+| 2     | ⚪ pending      | D1 database — schema migration from Postgres, Wrangler migrations          |
+| 3     | ⚪ pending      | Cloudflare Pages frontend — rewrite Streamlit UI as HTML/JS                |
+| 4     | ⚪ pending      | Secrets, environment bindings, Groq integration end-to-end                 |
+| 5     | ⚪ pending      | Terraform (Cloudflare provider) — DNS, D1, KV, Worker routes as IaC       |
+| 6     | ⚪ pending      | GitHub Actions CI/CD — lint, test, `wrangler deploy` on merge              |
+| 7     | ⚪ pending      | Observability — Cloudflare Analytics, Logpush, tail Workers logs           |
+| 8     | ⚪ pending      | ADR catalog update, architecture diagram, interview write-up               |
 
-### Six accepted ADRs in `docs/adr/`
+### GCP history (decommissioned)
 
-1. **ADR-0001** — Use Cloud Run as the deployment target
-2. **ADR-0002** — Use Cloud SQL for PostgreSQL
-3. **ADR-0003** — Secrets Management (Secret Manager, never values in Terraform)
-4. **ADR-0004** — Container Image Registry Layout (Artifact Registry, per-service repos, SHA tags)
-5. **ADR-0005** — Workload Identity Federation for CI/CD authentication
-6. **ADR-0006** — Monitoring, Logging, and Alerting Stack (native GCP suite)
-
-### Terraform resources in `infra/`
-
-- `versions.tf` — Terraform version + Google + random providers + GCS backend
-- `main.tf` — provider configuration
-- `variables.tf` — `project_id`, `region`, `zone` with zone-in-region validation
-- `artifact_registry.tf` — 2 Docker repos with cleanup policies
-- `secret_manager.tf` — 2 secret containers (values out-of-band)
-- `cloud_sql.tf` — Postgres instance, db, user, generated password → secret version
-- `service_accounts.tf` — 4 SAs (ci-build, ci-deploy, backend-runtime, frontend-runtime) + per-resource IAM
-- `workload_identity_federation.tf` — pool + OIDC provider + attribute-conditional bindings
-- `cloud_run.tf` — backend + frontend services (placeholder images, lifecycle.ignore_changes on image)
-- `monitoring.tf` — 1 notification channel + 5 alert policies + 1 dashboard
-
-State lives in GCS bucket `ai-learning-agent-496621-tfstate` (versioning enabled, public access prevented). The bucket itself is **not** managed by Terraform — chicken-and-egg.
+GCP was fully provisioned through Phase 3 (nine .tf files, Cloud Run + Cloud SQL + Secret Manager + Artifact Registry + Monitoring). Decommissioned via `terraform destroy` + manual state bucket deletion. The GCP ADRs (0001–0006) remain in `docs/adr/` as historical record — they will be superseded by new Cloudflare ADRs.
 
 ### Application code in `backend/` and `frontend/`
 
-Containerized; runs locally via `docker compose up`. Per Phase 1, both services use python:3.11-slim base, run as non-root `appuser`, expose ports 8000 and 8501. SQLite locally; Cloud SQL Postgres in production (DATABASE_URL is env-driven via `os.getenv`).
+Python codebase. Backend is FastAPI; frontend is Streamlit (to be replaced with HTML/JS on Cloudflare Pages). Runs locally via `docker compose up`. SQLite locally; Cloud SQL Postgres was production DB (now gone — D1 will replace it).
 
 ---
 
@@ -131,6 +107,14 @@ Containerized; runs locally via `docker compose up`. Per Phase 1, both services 
 - IAM via `_iam_member` (additive); never `_iam_binding` unless deliberately taking exclusive role ownership
 - Resource-level IAM scopes wherever the provider supports it
 - Terraform manages secret *containers*, never *values* (one exception: Terraform-generated passwords)
+- To remove `prevent_destroy`, explicitly set `deletion_protection = false` AND remove the lifecycle block — omitting `deletion_protection` is not the same as setting it to false (provider defaults to true)
+
+### Wrangler discipline (Cloudflare — being established)
+
+- `wrangler.toml` is the config file for Workers and Pages projects
+- Secrets set via `wrangler secret put <KEY>` — never in `wrangler.toml`
+- `wrangler d1 migrations apply` runs schema migrations against D1
+- Wrangler deploys from source — no Docker images, no container registry
 
 ### ADR format
 

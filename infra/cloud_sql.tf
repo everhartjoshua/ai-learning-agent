@@ -39,10 +39,10 @@ resource "google_sql_database_instance" "main" {
     # ADR-0002, sufficient for our scale (one learner, a few
     # hundred rows per table, dozens of req/s peak).
     tier              = "db-f1-micro"
-    availability_type = "ZONAL"     # single-zone; not HA
+    availability_type = "ZONAL" # single-zone; not HA
     disk_type         = "PD_SSD"
-    disk_size         = 10          # GB
-    disk_autoresize   = true        # grow automatically; never manually resize
+    disk_size         = 10   # GB
+    disk_autoresize   = true # grow automatically; never manually resize
 
     # Daily automated backups, retained per Cloud SQL defaults
     # (typically 7 days). Point-in-time recovery is OFF — it
@@ -50,7 +50,7 @@ resource "google_sql_database_instance" "main" {
     backup_configuration {
       enabled                        = true
       point_in_time_recovery_enabled = false
-      start_time                     = "03:00"   # nightly @ 3 AM UTC
+      start_time                     = "03:00" # nightly @ 3 AM UTC
     }
 
     # IP configuration: public IPv4 is enabled so the Cloud SQL
@@ -69,17 +69,7 @@ resource "google_sql_database_instance" "main" {
     }
   }
 
-  # Two layers of "don't accidentally destroy this":
-  # - deletion_protection is enforced by the GCP API. To delete,
-  #   you must first set it to false in a separate apply.
-  # - prevent_destroy is enforced by Terraform itself. To delete,
-  #   you must first remove this block in a separate apply.
-  # Belt and suspenders: a destroy requires two deliberate steps.
-  deletion_protection = true
-
-  lifecycle {
-    prevent_destroy = true
-  }
+  deletion_protection = false
 }
 
 # ── Application database (logical DB inside the instance) ────

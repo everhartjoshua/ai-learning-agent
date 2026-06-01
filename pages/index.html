@@ -200,7 +200,8 @@ async function handleLogin() {
   document.getElementById("login-error").textContent = "";
   if (!name || !email) { document.getElementById("login-error").textContent = "Name and email are required."; return; }
   try {
-    state.student = await api("POST", "/students", { name, email });
+    const basic = await api("POST", "/students", { name, email });
+    state.student = await api("GET", "/students/" + basic.id);
     setNavInfo(state.student.name);
     // If the student has existing enrollments, go to progress. Otherwise start fresh.
     if (state.student.enrollments && state.student.enrollments.length > 0) {
@@ -371,15 +372,4 @@ function renderProgress(data) {
     <div class="progress-bar-wrap"><div class="progress-bar" style="width:${data.job_readiness_score}%"></div></div>
     <div style="font-size:0.875rem;color:#4f46e5;font-weight:600">${data.job_readiness_score}%</div>
   `;
-  document.getElementById("progress-modules").innerHTML = data.modules.map(m => `
-    <div class="module-row">
-      <span class="module-status">${m.status === "complete" ? "✅" : m.status === "current" ? "▶" : "🔒"}</span>
-      <span class="module-topic">${m.topic}</span>
-      <span class="module-mastery">${m.mastery > 0 ? m.mastery + "%" : "—"}</span>
-    </div>
-  `).join("");
-}
-</script>
-
-</body>
-</html>
+  document.getElementById("progress-modules").i

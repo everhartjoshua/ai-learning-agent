@@ -36,9 +36,9 @@ The application logic itself (lesson generation, exercise evaluation, Socratic c
 
 ---
 
-## Current State (Cloudflare — Phase 3 next)
+## Current State (Cloudflare — interview prep mode)
 
-### Target architecture (Cloudflare)
+### Deployed architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -47,22 +47,25 @@ The application logic itself (lesson generation, exercise evaluation, Socratic c
 │  ┌─────────────────┐      ┌──────────────────────────────────┐  │
 │  │  Cloudflare     │─────▶│  Cloudflare Workers              │  │
 │  │  Pages          │      │  (Python runtime — API handlers) │  │
-│  │  (Frontend UI)  │      └──────────────┬───────────────────┘  │
+│  │  (HTML/JS SPA)  │      └──────────────┬───────────────────┘  │
 │  └─────────────────┘                     │                       │
 │                         ┌────────────────┼──────────────┐       │
 │                         ▼                ▼              ▼       │
 │                    ┌─────────┐    ┌──────────┐   ┌──────────┐  │
 │                    │   D1    │    │  Workers  │   │  Groq    │  │
-│                    │(SQLite) │    │  Secrets  │   │  (ext.)  │  │
+│                    │(SQLite) │    │  Secrets  │   │  (LLM)   │  │
 │                    └─────────┘    └──────────┘   └──────────┘  │
 │                                                                  │
 │  ┌─────────────────────────────────────────────────────────┐    │
-│  │  Terraform (Cloudflare provider): DNS, D1, KV, routes   │    │
+│  │  Terraform (Cloudflare provider): D1, R2 state backend  │    │
 │  │  Wrangler CLI: Workers + Pages deploys                   │    │
-│  │  GitHub Actions: CI lint/test + CD via Wrangler          │    │
+│  │  GitHub Actions: CI lint/test + CD via Wrangler (46s)   │    │
 │  └─────────────────────────────────────────────────────────┘    │
 └─────────────────────────────────────────────────────────────────┘
 ```
+
+**Live URL:** https://learning-agent-ui.pages.dev
+**Worker URL:** https://learning-agent-api.everhartjoshua.workers.dev
 
 ### Phase status (Cloudflare migration)
 
@@ -71,25 +74,21 @@ The application logic itself (lesson generation, exercise evaluation, Socratic c
 | 0     | ✅ complete     | GCP teardown ✅, Wrangler installed ✅, CLAUDE.md updated ✅               |
 | 1     | ✅ complete     | All route handlers ported — students, curricula, enrollment, sessions, chat, progress |
 | 2     | ✅ complete     | D1 schema migration (0001_initial_schema.sql), binding wired in wrangler.toml |
-| 3     | ⚪ next         | Cloudflare Pages frontend — rewrite Streamlit UI as HTML/JS                |
-| 4     | ⚪ pending      | Secrets, environment bindings, Groq integration end-to-end (replaces stubs)|
-| 0     | ✅ complete     | GCP teardown ✅, Wrangler installed ✅, CLAUDE.md updated ✅               |
-| 1     | ✅ complete     | All route handlers ported — students, curricula, enrollment, sessions, chat, progress |
-| 2     | ✅ complete     | D1 schema migration (0001_initial_schema.sql), binding wired in wrangler.toml |
 | 3     | ✅ complete     | Cloudflare Pages frontend (HTML/JS SPA), live at pages.dev                 |
 | 4     | ✅ complete     | Groq integration — curriculum, diagnostic, lesson, exercise, chat agents   |
-| 5     | ⚪ pending      | Terraform (Cloudflare provider) — DNS, D1, KV, Worker routes as IaC       |
-| 6     | ⚪ pending      | GitHub Actions CI/CD — lint, test, `wrangler deploy` on merge              |
-| 7     | ⚪ pending      | Observability — Cloudflare Analytics, Logpush, tail Workers logs           |
-| 8     | ⚪ pending      | ADR catalog update, architecture diagram, interview write-up               |
+| 5     | ✅ complete     | Terraform (Cloudflare provider) — D1 as IaC, R2 state backend              |
+| 6     | ✅ complete     | GitHub Actions CI/CD — lint, test, wrangler deploy on merge (46s)          |
+| 7     | ⚪ skipped      | Observability — deferred, not required for interview                        |
+| 8     | ✅ complete     | ADRs 0007–0010, interview write-up, README rewrite                         |
+
+### Next session priorities
+
+- UI polish on `pages/index.html` — markdown rendering, loading states, layout
+- Interview prep Q&A — practice answering role requirements with project examples
 
 ### GCP history (decommissioned)
 
-GCP was fully provisioned through Phase 3 (nine .tf files, Cloud Run + Cloud SQL + Secret Manager + Artifact Registry + Monitoring). Decommissioned via `terraform destroy` + manual state bucket deletion. The GCP ADRs (0001–0006) remain in `docs/adr/` as historical record — they will be superseded by new Cloudflare ADRs.
-
-### Application code in `backend/` and `frontend/`
-
-Python codebase. Backend is FastAPI; frontend is Streamlit (to be replaced with HTML/JS on Cloudflare Pages). Runs locally via `docker compose up`. SQLite locally; Cloud SQL Postgres was production DB (now gone — D1 will replace it).
+GCP was fully provisioned through Phase 3 (nine .tf files, Cloud Run + Cloud SQL + Secret Manager + Artifact Registry + Monitoring). Decommissioned via `terraform destroy` + manual state bucket deletion. GCP ADRs (0001–0006) preserved in `docs/adr/` as historical record, superseded by Cloudflare ADRs (0007–0010).
 
 ---
 
@@ -160,6 +159,11 @@ Substantive, three sections roughly: *what changed*, *why the choices*, *what's 
 - **GCS bucket names are globally unique** across all of Google Cloud, not project-scoped.
 - **Cloud Run + Cloud SQL volume_mounts** drift detection: declare `volume_mounts { name = "cloudsql"; mount_path = "/cloudsql" }` explicitly in the container to match Cloud Run's auto-created mount, otherwise plan keeps proposing removal.
 - **Don't pre-flip ADR status to `Accepted`** — wait for review approval. Same with merging PRs that have unresolved feedback.
+- **Cloudflare API token needs Pages + D1 permissions explicitly** — "Edit Cloudflare Workers" template does not include them by default. Add manually when creating tokens for CI/CD.
+- **`pyodide.ffi.to_js()` with `dict_converter=Object.fromEntries`** is required to pass Python dicts to `Response.new()` in Workers Python. Plain dict passing silently ignores headers.
+- **`asyncio.gather()` with JS fetch is unreliable in Workers Python** — use sequential awaits instead.
+- **Branch protection blocks direct pushes to main** — always use a feature branch even for one-line fixes.
+- **Groq free tier: use `meta-llama/llama-4-scout-17b-16e-instruct`** (30K TPM) not `llama-3.1-8b-instant` (6K TPM) to avoid rate limiting during multi-section lesson generation.
 
 ---
 

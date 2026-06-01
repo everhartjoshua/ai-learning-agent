@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars and fill in values.
+# Never commit terraform.tfvars — it contains sensitive values.
+cloudflare_account_id = "your-account-id-here"

@@ -76,8 +76,8 @@ The application logic itself (lesson generation, exercise evaluation, Socratic c
 | 0     | ✅ complete     | GCP teardown ✅, Wrangler installed ✅, CLAUDE.md updated ✅               |
 | 1     | ✅ complete     | All route handlers ported — students, curricula, enrollment, sessions, chat, progress |
 | 2     | ✅ complete     | D1 schema migration (0001_initial_schema.sql), binding wired in wrangler.toml |
-| 3     | 🔄 next         | Cloudflare Pages frontend — rewrite Streamlit UI as HTML/JS                |
-| 4     | ⚪ pending      | Secrets, environment bindings, Groq integration end-to-end (replaces stubs)|
+| 3     | ✅ complete     | Cloudflare Pages frontend (HTML/JS SPA), live at pages.dev                 |
+| 4     | ✅ complete     | Groq integration — curriculum, diagnostic, lesson, exercise, chat agents   |
 | 5     | ⚪ pending      | Terraform (Cloudflare provider) — DNS, D1, KV, Worker routes as IaC       |
 | 6     | ⚪ pending      | GitHub Actions CI/CD — lint, test, `wrangler deploy` on merge              |
 | 7     | ⚪ pending      | Observability — Cloudflare Analytics, Logpush, tail Workers logs           |

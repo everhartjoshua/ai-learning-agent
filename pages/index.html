@@ -26,7 +26,20 @@
     .error { color: #dc2626; font-size: 0.875rem; margin-top: 0.5rem; }
     .progress-bar-wrap { background: #e5e7eb; border-radius: 9999px; height: 8px; margin: 0.5rem 0 1rem; }
     .progress-bar { background: #4f46e5; height: 8px; border-radius: 9999px; transition: width 0.4s; }
-    #lesson-text { line-height: 1.75; white-space: pre-wrap; font-size: 0.95rem; }
+    #lesson-text { line-height: 1.75; font-size: 0.95rem; }
+    #lesson-text h1 { font-size: 1.5rem; font-weight: 700; margin: 1.5rem 0 0.75rem; color: #1a1a2e; }
+    #lesson-text h2 { font-size: 1.25rem; font-weight: 600; margin: 1.25rem 0 0.6rem; color: #1a1a2e; }
+    #lesson-text h3 { font-size: 1.05rem; font-weight: 600; margin: 1rem 0 0.5rem; color: #374151; }
+    #lesson-text h4 { font-size: 0.95rem; font-weight: 600; margin: 0.75rem 0 0.4rem; color: #374151; }
+    #lesson-text p { margin-bottom: 0.85rem; }
+    #lesson-text ul, #lesson-text ol { margin: 0.5rem 0 0.85rem 1.5rem; }
+    #lesson-text li { margin-bottom: 0.35rem; }
+    #lesson-text code { background: #f3f4f6; padding: 0.15rem 0.4rem; border-radius: 4px; font-family: monospace; font-size: 0.875rem; }
+    #lesson-text pre { background: #1e1e2e; color: #cdd6f4; padding: 1rem; border-radius: 6px; overflow-x: auto; margin: 0.75rem 0; }
+    #lesson-text pre code { background: none; padding: 0; color: inherit; }
+    #lesson-text strong { font-weight: 600; }
+    #lesson-text blockquote { border-left: 3px solid #4f46e5; padding-left: 1rem; color: #6b7280; margin: 0.75rem 0; }
+    #lesson-text hr { border: none; border-top: 1px solid #e5e7eb; margin: 1rem 0; }
     #chat-messages { height: 320px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 6px; padding: 1rem; margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.75rem; }
     .chat-msg { max-width: 75%; padding: 0.6rem 0.9rem; border-radius: 8px; font-size: 0.9rem; line-height: 1.5; }
     .chat-msg.user { align-self: flex-end; background: #4f46e5; color: white; }
@@ -43,6 +56,7 @@
     .tab { padding: 0.5rem 1.2rem; border-radius: 6px; cursor: pointer; font-size: 0.9rem; background: #e5e7eb; color: #374151; border: none; font-family: inherit; }
     .tab.active { background: #4f46e5; color: white; }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
 </head>
 <body>
 
@@ -132,7 +146,10 @@
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
         <h2>Your Progress</h2>
-        <button onclick="showView('session')">Back to Lesson</button>
+        <div style="display:flex;gap:0.5rem;">
+          <button class="secondary" onclick="showView('curriculum')">New Curriculum</button>
+          <button onclick="resumeSession()">Continue Learning</button>
+        </div>
       </div>
       <div id="progress-readiness" style="margin-bottom:1rem;"></div>
       <div id="progress-modules"></div>
@@ -185,7 +202,14 @@ async function handleLogin() {
   try {
     state.student = await api("POST", "/students", { name, email });
     setNavInfo(state.student.name);
-    showView("curriculum");
+    // If the student has existing enrollments, go to progress. Otherwise start fresh.
+    if (state.student.enrollments && state.student.enrollments.length > 0) {
+      const latest = state.student.enrollments[state.student.enrollments.length - 1];
+      state.enrollment = { enrollment_id: latest.id };
+      await handleViewProgress();
+    } else {
+      showView("curriculum");
+    }
   } catch (e) { document.getElementById("login-error").textContent = e.message; }
 }
 
@@ -240,7 +264,7 @@ async function startSession() {
 function renderSession(data) {
   document.getElementById("session-module-label").textContent = "Module " + (data.module_index + 1) + ": " + (data.module.topic || "");
   document.getElementById("session-readiness").textContent = "";
-  document.getElementById("lesson-text").textContent = data.lesson;
+  document.getElementById("lesson-text").innerHTML = marked.parse(data.lesson || "");
   renderExercises(data.exercises, data.current_exercise_index);
   const chatBox = document.getElementById("chat-messages");
   chatBox.innerHTML = "";
@@ -333,6 +357,11 @@ async function handleViewProgress() {
     renderProgress(data);
     showView("progress");
   } catch (e) { console.error("Failed to load progress", e); }
+}
+
+async function resumeSession() {
+  if (!state.enrollment) return;
+  await startSession();
 }
 
 function renderProgress(data) {

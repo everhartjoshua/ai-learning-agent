@@ -105,36 +105,40 @@ The full Cloudflare stack:
 
 **What was built:**
 
-This entire project was built using Claude as the primary engineering tool. Every
-phase — GCP infrastructure, Cloudflare migration, Workers Python backend, D1 schema,
-GitHub Actions pipeline, Terraform configuration, and this documentation — was
-developed in an extended pair-programming workflow with Claude.
+This project was built using Claude as a collaborative engineering tool — an
+AI pair programmer used daily throughout the project. The workflow was consistent:
+architecture decisions, code, infrastructure, and documentation were all produced
+through an iterative loop of human judgment and AI assistance. Claude did not drive
+the project; it accelerated execution of decisions that were made by the engineer.
 
 Specific examples of AI-augmented engineering on this project:
 
-- **IaC generation:** Terraform files for both GCP (nine `.tf` files) and Cloudflare
-  (Cloudflare provider, R2 backend) were drafted with Claude and then reviewed,
-  refined, and applied.
+- **IaC generation:** Terraform files for both GCP and Cloudflare were drafted with
+  Claude, then reviewed, corrected, and applied by the engineer. Several GCP ADRs
+  were written independently by the engineer and reviewed by Claude for format and
+  completeness — the same peer-review dynamic used for PR descriptions.
 - **Pipeline debugging:** The CORS issue in Workers Python (`Response.new()` ignoring
-  header dicts) was diagnosed and resolved through iterative debugging with Claude,
-  leading to the discovery that `pyodide.ffi.to_js()` with `dict_converter=Object.fromEntries`
-  is required for Python dicts to cross the JS bridge correctly.
-- **Documentation:** All ADRs (0001–0010), PR descriptions, runbooks, and this
-  document were written in collaboration with Claude.
-- **Architecture decisions:** The platform pivot from GCP to Cloudflare, the Workers
-  Python runtime selection, the D1 schema design, and the Terraform/Wrangler boundary
-  were all evaluated with Claude as a sounding board.
+  header dicts) was diagnosed through iterative debugging — the engineer identified
+  that something was wrong, Claude proposed fixes, and the engineer tested and
+  validated each approach until the correct solution (`pyodide.ffi.to_js()` with
+  `dict_converter=Object.fromEntries`) was confirmed working.
+- **Documentation:** ADRs, PR descriptions, and runbooks were a mix — some written
+  by the engineer and reviewed by Claude, some drafted by Claude and revised by the
+  engineer. Every piece of documentation reflects the engineer's understanding and
+  was approved before being committed.
+- **Architecture decisions:** The platform pivot from GCP to Cloudflare was the
+  engineer's call based on direct feedback from the hiring team. Claude provided
+  analysis of the tradeoffs; the decision and its timing were the engineer's.
 
-The `CLAUDE.md` file at the repo root is the session context file maintained across
-every working session — it documents the project state, conventions, and active
-reminders so that the AI assistant has full context at the start of each session
-without re-deriving it from scratch. This is itself an example of AI workflow
-engineering: treating the AI's context as a managed artifact.
+The `CLAUDE.md` file at the repo root is a session context file the engineer
+maintains to give Claude project context at the start of each working session —
+treating the AI's context as a managed engineering artifact, not an afterthought.
 
 **Where to find it:**
-- `CLAUDE.md` — session context management
-- Every PR description in the repository — all written with Claude
-- ADRs 0001–0010 — all drafted with Claude
+- `CLAUDE.md` — AI session context management
+- PR descriptions and ADRs throughout the repository — a mix of engineer-authored
+  and AI-assisted, all reviewed and approved before merge
+- ADRs 0001–0010 — decisions made by the engineer, documented in collaboration
 
 ---
 
@@ -250,8 +254,4 @@ That sequence demonstrates:
   scope would typically take weeks; it was completed in days using Claude as a
   continuous pair programmer
 - The judgment to know what to keep (the application logic, the git workflow discipline,
-  the ADR format, the PR description standard) and what to replace (the infrastructure,
-  the database, the deployment model)
-
-This is the workflow the role describes: *"from prompt-to-code generation through
-pull request, pipeline execution, and deployment to Cloudflare or GCP."*
+  the ADR format, the PR descr

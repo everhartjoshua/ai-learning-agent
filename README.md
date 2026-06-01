@@ -1,29 +1,38 @@
 # AI Learning Agent
 
-A personalized learning application that builds a curriculum from a job description, assesses a student's knowledge, generates ground-up lessons tied to practice exercises, and adaptively re-teaches concepts when the student struggles. Includes an in-lesson chatbot that answers questions about the material (and gives Socratic hints during practice without revealing answers).
+A personalized learning application that builds a custom curriculum from a job description, assesses the student's existing knowledge, generates ground-up lessons tied to practice exercises, and adaptively re-teaches concepts when the student struggles. Includes an in-lesson chatbot that answers questions about the material and gives Socratic hints during practice without revealing answers.
 
-> This repo is also being used as a personal learning project for migrating a real application onto GCP using Infrastructure-as-Code, GitHub Actions CI/CD, and Cloud Monitoring — preparing for an IT Infrastructure Engineer II role.
+**Live application:** https://learning-agent-ui.pages.dev
 
 ---
 
-## Architecture (local development)
+## Architecture
+
+The application runs entirely on Cloudflare's edge network:
 
 ```
-┌──────────────────┐     HTTP     ┌─────────────────────┐
-│  Streamlit UI    │ ───────────▶ │  FastAPI backend    │
-│  (frontend/)     │              │  (backend/api/)     │
-└──────────────────┘              └──────────┬──────────┘
-                                             │
-                              ┌──────────────┼──────────────┐
-                              ▼              ▼              ▼
-                       ┌────────────┐ ┌────────────┐ ┌────────────┐
-                       │  SQLite    │ │  ChromaDB  │ │  LLM API   │
-                       │  (data/)   │ │  (data/)   │ │  (Groq/    │
-                       │            │ │            │ │   Ollama)  │
-                       └────────────┘ └────────────┘ └────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│                    Cloudflare Network                            │
+│                                                                  │
+│  ┌─────────────────┐      ┌──────────────────────────────────┐  │
+│  │  Cloudflare     │─────▶│  Cloudflare Workers              │  │
+│  │  Pages          │      │  (Python runtime — API handlers) │  │
+│  │  (HTML/JS SPA)  │      └──────────────┬───────────────────┘  │
+│  └─────────────────┘                     │                       │
+│                         ┌────────────────┼──────────────┐       │
+│                         ▼                ▼              ▼       │
+│                    ┌─────────┐    ┌──────────┐   ┌──────────┐  │
+│                    │   D1    │    │  Workers  │   │  Groq    │  │
+│                    │(SQLite) │    │  Secrets  │   │  (LLM)   │  │
+│                    └─────────┘    └──────────┘   └──────────┘  │
+│                                                                  │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │  Terraform (Cloudflare provider): D1, R2 state backend  │    │
+│  │  Wrangler CLI: Workers + Pages deploys                   │    │
+│  │  GitHub Actions: CI lint/test + CD via Wrangler          │    │
+│  └─────────────────────────────────────────────────────────┘    │
+└─────────────────────────────────────────────────────────────────┘
 ```
-
-Cloud architecture lives in `docs/adr/` (added in Phase 2).
 
 ---
 
@@ -31,82 +40,70 @@ Cloud architecture lives in `docs/adr/` (added in Phase 2).
 
 ```
 ai-learning-agent/
-├── backend/          # FastAPI service + agent modules
-│   ├── agents/       # curriculum, assessment, tutor agents (LLM calls)
-│   ├── api/          # FastAPI routes
-│   └── db/           # SQLAlchemy models + ChromaDB store
-├── frontend/         # Streamlit UI
-├── scripts/          # Smoke tests, utilities
-├── docs/             # ADRs, runbooks, architecture diagrams  (Phase 2+)
-├── infra/            # Terraform infrastructure-as-code        (Phase 3+)
+├── worker/               # Cloudflare Worker — Python runtime API
+│   ├── src/
+│   │   ├── index.py      # Fetch handler and route dispatcher
+│   │   ├── agents.py     # Curriculum, assessment, and tutor agents
+│   │   └── llm.py        # Groq API client (fetch-based, no SDK)
+│   ├── migrations/       # D1 schema migrations (Wrangler)
+│   └── wrangler.toml     # Worker and D1 binding configuration
+├── pages/                # Cloudflare Pages — HTML/JS single-page app
+│   └── index.html
+├── infra-cloudflare/     # Terraform — Cloudflare provider + R2 state backend
+├── infra/                # Terraform — GCP (decommissioned, preserved as record)
+├── backend/              # Original FastAPI backend (pre-migration, not deployed)
+├── frontend/             # Original Streamlit frontend (pre-migration, not deployed)
+├── docs/
+│   ├── adr/              # Architecture Decision Records (ADR-0001 through ADR-0010)
+│   ├── runbooks/         # Operational runbooks
+│   └── interview-prep.md # Project portfolio overview mapped to role requirements
 ├── .github/
-│   └── workflows/    # GitHub Actions CI/CD                    (Phase 4+)
-├── .env.example      # Environment variable template
-├── .gitignore
-└── README.md
+│   └── workflows/
+│       ├── deploy.yml    # CD: deploy Worker + Pages on merge to main
+│       ├── ci-lint.yml   # CI: ruff linting on PR
+│       └── ci-test.yml   # CI: pytest on PR
+└── CLAUDE.md             # Session context for AI-assisted development
 ```
 
 ---
 
-## Local development
+## Platform history
 
-### Prerequisites
+This application was originally built on GCP (Cloud Run, Cloud SQL, Artifact Registry, Secret Manager, Workload Identity Federation, Cloud Monitoring) and managed via Terraform. After feedback from a hiring interview requesting Cloudflare experience, the entire stack was re-platformed onto Cloudflare — Workers, Pages, D1 — in under two weeks.
 
-- Python 3.10+
-- An API key from [Groq](https://console.groq.com/) (free tier — recommended) or [OpenAI](https://platform.openai.com/), **or** a local [Ollama](https://ollama.com/) install.
+The GCP Terraform configuration (`infra/`) and ADRs (0001–0006) are preserved as a historical record of that phase. ADR-0007 documents the migration decision.
 
-### Setup
-
-```bash
-# Clone and enter
-git clone <your-repo-url> ai-learning-agent
-cd ai-learning-agent
-
-# Create a virtual environment
-python -m venv .venv
-.venv\Scripts\activate            # Windows PowerShell
-# source .venv/bin/activate       # macOS / Linux
-
-# Install dependencies
-pip install fastapi uvicorn streamlit httpx sqlalchemy python-dotenv \
-            openai chromadb sentence-transformers
-
-# Configure environment
-copy .env.example .env            # Windows
-# cp .env.example .env            # macOS / Linux
-# then edit .env and fill in your LLM API key
-```
-
-### Run
-
-In two terminals:
-
-```bash
-# Terminal 1 — backend
-uvicorn backend.api.main:app --reload
-
-# Terminal 2 — frontend
-streamlit run frontend/app.py
-```
-
-Open <http://localhost:8501>.
+See `docs/interview-prep.md` for a full mapping of the project to the role requirements.
 
 ---
 
-## Roadmap (cloud migration)
+## Deployment
 
-This project is being incrementally moved to GCP. Each phase has its own branch and PR for review.
+Every merge to `main` triggers the GitHub Actions deployment pipeline:
 
-| Phase | Status | Description |
-| ----- | ------ | ----------- |
-| 0     | 🟡 in progress | GitHub repo setup, gcloud/Terraform/Docker install, GCP project verification |
-| 1     | ⚪ pending     | Dockerize backend + frontend |
-| 2     | ⚪ pending     | Architecture decision records (ADRs) for GCP service choices |
-| 3     | ⚪ pending     | Terraform: Artifact Registry, Cloud SQL, Secret Manager, Cloud Run, IAM |
-| 4     | ⚪ pending     | GitHub Actions CI (lint + test on PR) |
-| 5     | ⚪ pending     | GitHub Actions CD (build, push, deploy with previews) |
-| 6     | ⚪ pending     | Cloud Monitoring dashboard, alert policies, audit trail |
-| 7     | ⚪ pending     | Runbook, architecture diagram, interview-ready write-up |
+1. `deploy-worker` — runs `wrangler deploy` from `worker/`
+2. `deploy-pages` — runs `wrangler pages deploy pages/` (after Worker succeeds)
+
+Authentication uses a scoped `CLOUDFLARE_API_TOKEN` stored in GitHub Secrets.
+
+Infrastructure is managed via Terraform in `infra-cloudflare/`, with state stored in Cloudflare R2.
+
+---
+
+## ADR catalog
+
+| ADR | Decision |
+|-----|----------|
+| 0001 | Use Cloud Run as deployment target (GCP — superseded) |
+| 0002 | Use Cloud SQL for PostgreSQL (GCP — superseded) |
+| 0003 | Secrets management via Secret Manager (GCP — superseded) |
+| 0004 | Container image registry layout (GCP — superseded) |
+| 0005 | Workload Identity Federation for CI/CD (GCP — superseded) |
+| 0006 | Monitoring, logging, and alerting stack (GCP — superseded) |
+| 0007 | Platform migration from GCP to Cloudflare |
+| 0008 | Cloudflare Workers (Python runtime) as compute layer |
+| 0009 | D1 (SQLite) as the database layer |
+| 0010 | Wrangler + GitHub Actions as the deployment model |
 
 ---
 

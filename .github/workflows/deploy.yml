@@ -48,6 +48,11 @@ jobs:
       - name: Install Wrangler
         run: npm install -g wrangler
 
+      - name: Create Pages Project (if not exists)
+        run: wrangler pages project create learning-agent-ui --production-branch=main || true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
       - name: Deploy Pages
         run: wrangler pages deploy pages --project-name=learning-agent-ui --commit-dirty=true
         env:

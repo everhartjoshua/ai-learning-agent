@@ -83,8 +83,9 @@ The application logic itself (lesson generation, exercise evaluation, Socratic c
 
 ### Next session priorities
 
-- UI polish on `pages/index.html` — markdown rendering, loading states, layout
+- UI polish on `pages/index.html` — ✅ done (enter-to-login, dashboard routing, nav menu, JD file upload, modern lesson typography). Remaining nice-to-haves: loading states/spinners, error toasts
 - Interview prep Q&A — practice answering role requirements with project examples
+- Resolve the corrupted `.git/index` (see Active Reminders) before the next commit
 
 ### GCP history (decommissioned)
 
@@ -164,6 +165,9 @@ Substantive, three sections roughly: *what changed*, *why the choices*, *what's 
 - **`asyncio.gather()` with JS fetch is unreliable in Workers Python** — use sequential awaits instead.
 - **Branch protection blocks direct pushes to main** — always use a feature branch even for one-line fixes.
 - **Groq free tier: use `meta-llama/llama-4-scout-17b-16e-instruct`** (30K TPM) not `llama-3.1-8b-instant` (6K TPM) to avoid rate limiting during multi-section lesson generation.
+- **`pages/index.html` was found truncated at 17,820 bytes** — ended mid-`renderProgress()` with no closing `</script></body></html>`. An unterminated inline `<script>` breaks every JS function in the file. Re-read the *bottom* of any single-file app and validate the inline script (`node -e 'new Function(...)'`) before declaring done.
+- **The editor Write path re-truncates this folder's large files at ~17,820 bytes on save** — write big files via a shell heredoc instead, then verify byte count.
+- **The sandbox blocks writes to `.git`** (lock/index/object unlinks fail with *Operation not permitted*), which can corrupt `.git/index` and leave a stale `.git/index.lock`. Recover locally from the repo root: `del .git\index.lock` + `del .git\index` + `git reset`. Commit objects themselves are unaffected.
 
 ---
 
@@ -183,9 +187,4 @@ Substantive, three sections roughly: *what changed*, *why the choices*, *what's 
 3. Skim recent `lessons_learned.md` entries to recall conventions
 4. Check current phase status in the table above
 
-## How to maintain this file at the end of a session
-
-1. Update the Phase status table
-2. Update the Architecture section if anything material changed
-3. Add to Active Reminders if a new pitfall emerged
-4. Update Key Conventions if a new pattern was established
+## How to maintain this file a

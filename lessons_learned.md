@@ -330,6 +330,12 @@ A running list of one-liners and short framings worth memorizing for interview c
 
 ---
 
+### A truncated file silently breaks the whole inline script
+**Surfaced in:** UI-enhancements session, `pages/index.html`.
+**Problem:** `pages/index.html` had been saved truncated at exactly 17,820 bytes — it ended mid-`renderProgress()` with no closing `</script></body></html>`. An unterminated inline `<script>` is a hard parse error, so *every* function in it (`handleLogin`, `switchTab`, etc.) becomes undefined and the page silently fails. Both the working tree and the committed blob carried the same damage, and the editor's Write path re-truncated at the same 17,820-byte boundary on save.
+**Resolution:** Reconstructed the missing tail from the backend's `/progress` response shape (`modules[].topic/status/mastery/difficulty`), then wrote the full file via a shell heredoc rather than the editor's write path, which bypassed the truncation. Verified by parsing the inline script with `new Function(scriptText)` and checking open/close tag balance for `html/head/body/script`.
+**Takeaway:** **Re-read the *bottom* of any single-file app before declaring it done, and validate the inline script as code, not just eyeball the markup.** A missing closing tag at EOF is invisible in a quick scan but fatal at runtime. When a sync/write layer imposes a size cap, a shell write is the reliable escape hatch — the same class of "tooling has rough edges, drop to a lower-level tool" lesson as `wrangler d1 execute` on Windows. Cheap guardrail: `node -e 'new Function(inlineScript)'` in CI catches an unterminated script before it ships.
+
 ## Interview-Ready Phrasings (Cloudflare additions)
 
 - *"Workers Python runs on Pyodide — a V8/Python bridge. Any value the runtime hands you is a JS object."* (Phase 1)
@@ -338,6 +344,7 @@ A running list of one-liners and short framings worth memorizing for interview c
 - *"The fetch handler is the entire program — no ASGI server, no port binding, no uvicorn. Cloudflare calls your function, you return a response."* (Phase 0 orientation)
 - *"Stub-first development validates the infrastructure layer independently of the application logic."* (Phase 1)
 - *"The binding model is how Workers access Cloudflare resources — D1 shows up as `env.DB`, secrets as `env.GROQ_API_KEY`. The Worker never constructs a connection string."* (Phase 1–2)
+- *"An unterminated inline `<script>` is a hard parse error — it takes down every function in the block, so a truncated file fails silently and completely. I validate the inline script as code in CI, not by eyeballing the markup."* (UI session)
 
 ## Maintenance
 

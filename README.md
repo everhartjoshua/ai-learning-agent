@@ -1,5 +1,7 @@
 # AI Learning Agent
 
+[![Deploy to Cloudflare](https://github.com/everhartjoshua/ai-learning-agent/actions/workflows/deploy.yml/badge.svg)](https://github.com/everhartjoshua/ai-learning-agent/actions/workflows/deploy.yml)
+
 A personalized learning application that builds a custom curriculum from a job description, assesses the student's existing knowledge, generates ground-up lessons tied to practice exercises, and adaptively re-teaches concepts when the student struggles. Includes an in-lesson chatbot that answers questions about the material and gives Socratic hints during practice without revealing answers.
 
 **Live application:** https://learning-agent-ui.pages.dev
@@ -103,10 +105,4 @@ Infrastructure is managed via Terraform in `infra-cloudflare/`, with state store
 | 0007 | Platform migration from GCP to Cloudflare |
 | 0008 | Cloudflare Workers (Python runtime) as compute layer |
 | 0009 | D1 (SQLite) as the database layer |
-| 0010 | Wrangler + GitHub Actions as the deployment model |
-
----
-
-## License
-
-Personal / educational project.
+| 0010

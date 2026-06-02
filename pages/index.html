@@ -5,11 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI Learning Agent</title>
   <style>
+    :root {
+      --bg: #f5f7fa;
+      --ink: #1a1a2e;
+      --muted: #6b7280;
+      --accent: #4f46e5;
+      --accent-dark: #4338ca;
+      --border: #e5e7eb;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f5f7fa; color: #1a1a2e; min-height: 100vh; }
-    header { background: #1a1a2e; color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
-    header h1 { font-size: 1.25rem; font-weight: 600; }
-    #nav-info { font-size: 0.875rem; opacity: 0.75; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); min-height: 100vh; }
+    header { background: var(--ink); color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    header h1 { font-size: 1.25rem; font-weight: 600; white-space: nowrap; }
+    #main-nav { display: none; gap: 0.25rem; flex: 1; }
+    #main-nav.visible { display: flex; }
+    .nav-btn { background: transparent; color: #c7c9e0; border: none; padding: 0.45rem 0.9rem; border-radius: 6px; font-size: 0.875rem; cursor: pointer; font-family: inherit; }
+    .nav-btn:hover { background: rgba(255,255,255,0.08); color: white; }
+    .nav-btn.active { background: var(--accent); color: white; }
+    .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    #nav-info { font-size: 0.875rem; opacity: 0.8; white-space: nowrap; }
     main { max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
     .view { display: none; }
     .view.active { display: block; }
@@ -19,49 +33,81 @@
     label { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; font-weight: 500; }
     input[type="text"], input[type="email"], textarea { width: 100%; padding: 0.6rem 0.75rem; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.95rem; margin-bottom: 1rem; font-family: inherit; }
     textarea { min-height: 120px; resize: vertical; }
-    button { background: #4f46e5; color: white; border: none; padding: 0.6rem 1.4rem; border-radius: 6px; font-size: 0.95rem; cursor: pointer; font-family: inherit; }
-    button:hover { background: #4338ca; }
+    button { background: var(--accent); color: white; border: none; padding: 0.6rem 1.4rem; border-radius: 6px; font-size: 0.95rem; cursor: pointer; font-family: inherit; }
+    button:hover { background: var(--accent-dark); }
     button.secondary { background: #6b7280; }
     button.secondary:hover { background: #4b5563; }
     .error { color: #dc2626; font-size: 0.875rem; margin-top: 0.5rem; }
     .progress-bar-wrap { background: #e5e7eb; border-radius: 9999px; height: 8px; margin: 0.5rem 0 1rem; }
-    .progress-bar { background: #4f46e5; height: 8px; border-radius: 9999px; transition: width 0.4s; }
-    #lesson-text { line-height: 1.75; font-size: 0.95rem; }
-    #lesson-text h1 { font-size: 1.5rem; font-weight: 700; margin: 1.5rem 0 0.75rem; color: #1a1a2e; }
-    #lesson-text h2 { font-size: 1.25rem; font-weight: 600; margin: 1.25rem 0 0.6rem; color: #1a1a2e; }
-    #lesson-text h3 { font-size: 1.05rem; font-weight: 600; margin: 1rem 0 0.5rem; color: #374151; }
-    #lesson-text h4 { font-size: 0.95rem; font-weight: 600; margin: 0.75rem 0 0.4rem; color: #374151; }
-    #lesson-text p { margin-bottom: 0.85rem; }
-    #lesson-text ul, #lesson-text ol { margin: 0.5rem 0 0.85rem 1.5rem; }
-    #lesson-text li { margin-bottom: 0.35rem; }
-    #lesson-text code { background: #f3f4f6; padding: 0.15rem 0.4rem; border-radius: 4px; font-family: monospace; font-size: 0.875rem; }
-    #lesson-text pre { background: #1e1e2e; color: #cdd6f4; padding: 1rem; border-radius: 6px; overflow-x: auto; margin: 0.75rem 0; }
-    #lesson-text pre code { background: none; padding: 0; color: inherit; }
-    #lesson-text strong { font-weight: 600; }
-    #lesson-text blockquote { border-left: 3px solid #4f46e5; padding-left: 1rem; color: #6b7280; margin: 0.75rem 0; }
-    #lesson-text hr { border: none; border-top: 1px solid #e5e7eb; margin: 1rem 0; }
+    .progress-bar { background: var(--accent); height: 8px; border-radius: 9999px; transition: width 0.4s; }
+
+    /* ---- File upload (JD) ---- */
+    .upload-zone { border: 1.5px dashed #c7cad1; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 1rem; background: #fafbff; transition: border-color 0.2s, background 0.2s; }
+    .upload-zone.dragover { border-color: var(--accent); background: #eef0fe; }
+    .upload-zone .uz-text { flex: 1; font-size: 0.875rem; color: var(--muted); }
+    .upload-zone .uz-text strong { color: var(--ink); }
+    .upload-zone label.uz-btn { display: inline-block; margin: 0; background: var(--accent); color: white; padding: 0.45rem 1rem; border-radius: 6px; font-size: 0.875rem; cursor: pointer; font-weight: 500; }
+    .upload-zone label.uz-btn:hover { background: var(--accent-dark); }
+    #jd-file-status { font-size: 0.85rem; margin-bottom: 1rem; min-height: 1rem; }
+
+    /* ---- Reading layout for lesson / curriculum content ---- */
+    .lesson-shell { background: white; border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); overflow: hidden; margin-bottom: 1.5rem; }
+    .lesson-accent { height: 5px; background: linear-gradient(90deg, var(--accent), #7c8cf8); }
+    #lesson-text { line-height: 1.8; font-size: 1.02rem; color: #2b2b3a; max-width: 68ch; margin: 0 auto; padding: 2.25rem 2.5rem 2.75rem; letter-spacing: 0.05px; }
+    #lesson-text > *:first-child { margin-top: 0; }
+    #lesson-text h1 { font-size: 1.75rem; font-weight: 700; line-height: 1.25; margin: 2rem 0 1rem; color: var(--ink); letter-spacing: -0.4px; }
+    #lesson-text h2 { font-size: 1.35rem; font-weight: 700; margin: 2rem 0 0.75rem; padding-bottom: 0.35rem; border-bottom: 1px solid var(--border); color: var(--ink); letter-spacing: -0.2px; }
+    #lesson-text h3 { font-size: 1.12rem; font-weight: 600; margin: 1.6rem 0 0.5rem; color: #312f4d; }
+    #lesson-text h4 { font-size: 0.98rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin: 1.25rem 0 0.4rem; color: var(--accent); }
+    #lesson-text p { margin-bottom: 1.1rem; }
+    #lesson-text ul, #lesson-text ol { margin: 0.75rem 0 1.2rem 1.4rem; }
+    #lesson-text li { margin-bottom: 0.5rem; padding-left: 0.25rem; }
+    #lesson-text li::marker { color: var(--accent); }
+    #lesson-text a { color: var(--accent); text-decoration: none; border-bottom: 1px solid rgba(79,70,229,0.3); }
+    #lesson-text a:hover { border-bottom-color: var(--accent); }
+    #lesson-text code { background: #eef0f4; padding: 0.12rem 0.4rem; border-radius: 4px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.85em; color: #b1238e; }
+    #lesson-text pre { background: #1e1e2e; color: #cdd6f4; padding: 1.1rem 1.25rem; border-radius: 8px; overflow-x: auto; margin: 1.1rem 0; font-size: 0.875rem; line-height: 1.6; }
+    #lesson-text pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+    #lesson-text strong { font-weight: 700; color: var(--ink); }
+    #lesson-text blockquote { border-left: 4px solid var(--accent); background: #f6f7ff; padding: 0.85rem 1.1rem; color: #4b4b63; margin: 1.2rem 0; border-radius: 0 6px 6px 0; }
+    #lesson-text blockquote p:last-child { margin-bottom: 0; }
+    #lesson-text hr { border: none; border-top: 1px solid var(--border); margin: 1.75rem 0; }
+    #lesson-text table { width: 100%; border-collapse: collapse; margin: 1.2rem 0; font-size: 0.9rem; }
+    #lesson-text th, #lesson-text td { border: 1px solid var(--border); padding: 0.55rem 0.75rem; text-align: left; }
+    #lesson-text th { background: #f3f4f8; font-weight: 600; }
+    @media (max-width: 640px) { #lesson-text { padding: 1.5rem 1.25rem 2rem; font-size: 0.98rem; } }
+
     #chat-messages { height: 320px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 6px; padding: 1rem; margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.75rem; }
     .chat-msg { max-width: 75%; padding: 0.6rem 0.9rem; border-radius: 8px; font-size: 0.9rem; line-height: 1.5; }
-    .chat-msg.user { align-self: flex-end; background: #4f46e5; color: white; }
-    .chat-msg.assistant { align-self: flex-start; background: #f3f4f6; color: #1a1a2e; }
+    .chat-msg.user { align-self: flex-end; background: var(--accent); color: white; }
+    .chat-msg.assistant { align-self: flex-start; background: #f3f4f6; color: var(--ink); }
     #chat-input-row { display: flex; gap: 0.5rem; }
     #chat-input { flex: 1; margin-bottom: 0; }
     .exercise-card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 1.25rem; margin-bottom: 1rem; }
-    .badge { display: inline-block; font-size: 0.75rem; padding: 0.2rem 0.6rem; border-radius: 9999px; background: #e0e7ff; color: #4f46e5; margin-bottom: 0.5rem; }
-    .module-row { display: flex; align-items: center; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid #f3f4f6; }
+    .badge { display: inline-block; font-size: 0.75rem; padding: 0.2rem 0.6rem; border-radius: 9999px; background: #e0e7ff; color: var(--accent); margin-bottom: 0.5rem; }
+    .module-row { display: flex; align-items: center; gap: 1rem; padding: 0.7rem 0; border-bottom: 1px solid #f3f4f6; }
     .module-status { font-size: 1.1rem; width: 1.5rem; text-align: center; }
-    .module-topic { flex: 1; font-size: 0.9rem; }
-    .module-mastery { font-size: 0.85rem; color: #6b7280; }
+    .module-topic { flex: 1; font-size: 0.92rem; }
+    .module-topic small { display: block; color: var(--muted); font-size: 0.78rem; margin-top: 0.1rem; }
+    .module-mastery { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+    .module-row.current .module-topic { font-weight: 600; color: var(--accent); }
     .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
     .tab { padding: 0.5rem 1.2rem; border-radius: 6px; cursor: pointer; font-size: 0.9rem; background: #e5e7eb; color: #374151; border: none; font-family: inherit; }
-    .tab.active { background: #4f46e5; color: white; }
+    .tab.active { background: var(--accent); color: white; }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 </head>
 <body>
 
 <header>
   <h1>AI Learning Agent</h1>
+  <nav id="main-nav">
+    <button class="nav-btn" id="nav-session" onclick="resumeSession()">Learning</button>
+    <button class="nav-btn" id="nav-progress" onclick="handleViewProgress()">Dashboard</button>
+    <button class="nav-btn" id="nav-curriculum" onclick="showView('curriculum')">New Curriculum</button>
+  </nav>
   <span id="nav-info"></span>
 </header>
 
@@ -73,9 +119,11 @@
       <h2>Welcome</h2>
       <p style="margin-bottom:1.25rem;color:#6b7280;font-size:0.95rem;">Sign in or create an account to start learning.</p>
       <label>Name</label>
-      <input type="text" id="login-name" placeholder="Your name" />
+      <input type="text" id="login-name" placeholder="Your name"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();handleLogin();}" />
       <label>Email</label>
-      <input type="email" id="login-email" placeholder="you@example.com" />
+      <input type="email" id="login-email" placeholder="you@example.com"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();handleLogin();}" />
       <button onclick="handleLogin()">Continue</button>
       <div id="login-error" class="error"></div>
     </div>
@@ -85,9 +133,17 @@
   <div id="view-curriculum" class="view">
     <div class="card">
       <h2>Create Your Curriculum</h2>
-      <p style="margin-bottom:1.25rem;color:#6b7280;font-size:0.95rem;">Paste a job description and we'll build a personalised learning plan.</p>
+      <p style="margin-bottom:1.25rem;color:#6b7280;font-size:0.95rem;">Paste a job description or upload a file, and we'll build a personalised learning plan.</p>
+
+      <div class="upload-zone" id="jd-dropzone">
+        <div class="uz-text"><strong>Upload a job description</strong><br>Drag &amp; drop or choose a PDF, DOCX, DOC, or TXT file.</div>
+        <label class="uz-btn" for="jd-file">Choose file</label>
+        <input type="file" id="jd-file" accept=".pdf,.doc,.docx,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" style="display:none" onchange="handleJdFile(this.files[0])" />
+      </div>
+      <div id="jd-file-status"></div>
+
       <label>Job Description</label>
-      <textarea id="jd-input" placeholder="Paste the job description here..."></textarea>
+      <textarea id="jd-input" placeholder="Paste the job description here, or upload a file above..."></textarea>
       <button onclick="handleCreateCurriculum()">Generate Curriculum</button>
       <div id="curriculum-error" class="error"></div>
     </div>
@@ -119,7 +175,8 @@
       <button class="tab" id="tab-chat" onclick="switchTab('chat')">Chat</button>
     </div>
     <div id="tab-content-lesson">
-      <div class="card">
+      <div class="lesson-shell">
+        <div class="lesson-accent"></div>
         <div id="lesson-text">Loading lesson...</div>
       </div>
       <button onclick="switchTab('practice')">Start Exercises</button>
@@ -141,17 +198,18 @@
     </div>
   </div>
 
-  <!-- View: Progress -->
+  <!-- View: Progress / Dashboard -->
   <div id="view-progress" class="view">
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
-        <h2>Your Progress</h2>
+        <h2>Your Dashboard</h2>
         <div style="display:flex;gap:0.5rem;">
           <button class="secondary" onclick="showView('curriculum')">New Curriculum</button>
           <button onclick="resumeSession()">Continue Learning</button>
         </div>
       </div>
       <div id="progress-readiness" style="margin-bottom:1rem;"></div>
+      <h3 style="margin-top:1.5rem;">Modules</h3>
       <div id="progress-modules"></div>
     </div>
   </div>
@@ -160,6 +218,10 @@
 
 <script>
 const API = "https://learning-agent-api.everhartjoshua.workers.dev";
+
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
 
 let state = {
   student: null,
@@ -172,6 +234,18 @@ let state = {
 function showView(name) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   document.getElementById("view-" + name).classList.add("active");
+  updateNav(name);
+}
+
+function updateNav(name) {
+  const nav = document.getElementById("main-nav");
+  // Show nav once the user is logged in (i.e., not on the login screen).
+  nav.classList.toggle("visible", !!state.student && name !== "login");
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+  const map = { session: "nav-session", progress: "nav-progress", curriculum: "nav-curriculum" };
+  if (map[name]) document.getElementById(map[name]).classList.add("active");
+  // "Learning" is only usable once a session exists or an enrollment can be resumed.
+  document.getElementById("nav-session").disabled = !state.enrollment;
 }
 
 function setNavInfo(text) {
@@ -194,6 +268,76 @@ async function api(method, path, body) {
   return data;
 }
 
+// ---- Job description file upload ----
+function setJdStatus(msg, color) {
+  const el = document.getElementById("jd-file-status");
+  el.textContent = msg || "";
+  el.style.color = color || "#6b7280";
+}
+
+async function handleJdFile(file) {
+  if (!file) return;
+  const name = file.name.toLowerCase();
+  setJdStatus("Reading " + file.name + "…", "#6b7280");
+  try {
+    let text = "";
+    if (name.endsWith(".txt")) {
+      text = await file.text();
+    } else if (name.endsWith(".pdf")) {
+      text = await extractPdf(file);
+    } else if (name.endsWith(".docx")) {
+      const buf = await file.arrayBuffer();
+      const result = await mammoth.extractRawText({ arrayBuffer: buf });
+      text = result.value;
+    } else if (name.endsWith(".doc")) {
+      // Legacy binary .doc has no reliable client-side parser; best-effort plain-text read.
+      text = (await file.text()).replace(/[^\x09\x0A\x0D\x20-\x7E]+/g, " ");
+      setJdStatus("Loaded “" + file.name + "”. Legacy .doc files may not extract cleanly — please review the text.", "#d97706");
+    } else {
+      setJdStatus("Unsupported file type. Use PDF, DOCX, DOC, or TXT.", "#dc2626");
+      return;
+    }
+    text = (text || "").replace(/\n{3,}/g, "\n\n").trim();
+    if (!text) {
+      setJdStatus("Couldn't extract any text from that file. Try pasting it instead.", "#dc2626");
+      return;
+    }
+    document.getElementById("jd-input").value = text;
+    if (!name.endsWith(".doc")) {
+      setJdStatus("Loaded “" + file.name + "” (" + text.length + " characters). Review and edit below if needed.", "#16a34a");
+    }
+  } catch (e) {
+    console.error(e);
+    setJdStatus("Failed to read that file: " + e.message, "#dc2626");
+  }
+}
+
+async function extractPdf(file) {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  let out = "";
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    out += content.items.map(i => i.str).join(" ") + "\n\n";
+  }
+  return out;
+}
+
+function setupDropzone() {
+  const zone = document.getElementById("jd-dropzone");
+  if (!zone) return;
+  ["dragenter", "dragover"].forEach(ev => zone.addEventListener(ev, e => {
+    e.preventDefault(); zone.classList.add("dragover");
+  }));
+  ["dragleave", "drop"].forEach(ev => zone.addEventListener(ev, e => {
+    e.preventDefault(); zone.classList.remove("dragover");
+  }));
+  zone.addEventListener("drop", e => {
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleJdFile(e.dataTransfer.files[0]);
+  });
+}
+
 async function handleLogin() {
   const name = document.getElementById("login-name").value.trim();
   const email = document.getElementById("login-email").value.trim();
@@ -203,7 +347,7 @@ async function handleLogin() {
     const basic = await api("POST", "/students", { name, email });
     state.student = await api("GET", "/students/" + basic.id);
     setNavInfo(state.student.name);
-    // If the student has existing enrollments, go to progress. Otherwise start fresh.
+    // If the student has existing enrollments, go to the dashboard. Otherwise start fresh.
     if (state.student.enrollments && state.student.enrollments.length > 0) {
       const latest = state.student.enrollments[state.student.enrollments.length - 1];
       state.enrollment = { enrollment_id: latest.id };
@@ -217,7 +361,7 @@ async function handleLogin() {
 async function handleCreateCurriculum() {
   const jd = document.getElementById("jd-input").value.trim();
   document.getElementById("curriculum-error").textContent = "";
-  if (!jd) { document.getElementById("curriculum-error").textContent = "Please paste a job description."; return; }
+  if (!jd) { document.getElementById("curriculum-error").textContent = "Please paste or upload a job description."; return; }
   try {
     state.curriculum = await api("POST", "/curricula", { job_description: jd });
     const enroll = await api("POST", "/enroll", { student_id: state.student.id, curriculum_id: state.curriculum.id });
@@ -353,6 +497,7 @@ function appendChatMessage(role, content) {
 }
 
 async function handleViewProgress() {
+  if (!state.enrollment) { showView("curriculum"); return; }
   try {
     const data = await api("GET", "/progress/" + state.enrollment.enrollment_id);
     renderProgress(data);
@@ -361,15 +506,37 @@ async function handleViewProgress() {
 }
 
 async function resumeSession() {
-  if (!state.enrollment) return;
+  if (!state.enrollment) { showView("curriculum"); return; }
   await startSession();
 }
 
 function renderProgress(data) {
   document.getElementById("progress-readiness").innerHTML = `
-    <div style="font-size:0.95rem;margin-bottom:0.5rem"><strong>${data.student}</strong> — ${data.job_title}</div>
+    <div style="font-size:0.95rem;margin-bottom:0.5rem"><strong>${data.student}</strong> &mdash; ${data.job_title}</div>
     <div style="font-size:0.875rem;color:#6b7280;margin-bottom:0.5rem">Job Readiness Score</div>
     <div class="progress-bar-wrap"><div class="progress-bar" style="width:${data.job_readiness_score}%"></div></div>
     <div style="font-size:0.875rem;color:#4f46e5;font-weight:600">${data.job_readiness_score}%</div>
   `;
-  document.getElementById("progress-modules").i
+  const icons = { complete: "✅", current: "▶️", locked: "🔒" };
+  const modules = data.modules || [];
+  const html = modules.length
+    ? modules.map(m => `
+      <div class="module-row ${m.status}">
+        <span class="module-status">${icons[m.status] || "•"}</span>
+        <span class="module-topic">${m.topic || "Untitled module"}${m.difficulty ? `<small>${m.difficulty}</small>` : ""}</span>
+        <span class="module-mastery">${m.status === "locked" ? "Locked" : (Math.round(m.mastery || 0) + "% mastery")}</span>
+      </div>
+    `).join("")
+    : "<p style='color:#6b7280'>No modules yet.</p>";
+  document.getElementById("progress-modules").innerHTML = html;
+}
+
+// Initialise drag-and-drop once the DOM is ready.
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", setupDropzone);
+} else {
+  setupDropzone();
+}
+</script>
+</body>
+</html>

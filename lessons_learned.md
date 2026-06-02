@@ -336,6 +336,12 @@ A running list of one-liners and short framings worth memorizing for interview c
 **Resolution:** Reconstructed the missing tail from the backend's `/progress` response shape (`modules[].topic/status/mastery/difficulty`), then wrote the full file via a shell heredoc rather than the editor's write path, which bypassed the truncation. Verified by parsing the inline script with `new Function(scriptText)` and checking open/close tag balance for `html/head/body/script`.
 **Takeaway:** **Re-read the *bottom* of any single-file app before declaring it done, and validate the inline script as code, not just eyeball the markup.** A missing closing tag at EOF is invisible in a quick scan but fatal at runtime. When a sync/write layer imposes a size cap, a shell write is the reliable escape hatch — the same class of "tooling has rough edges, drop to a lower-level tool" lesson as `wrangler d1 execute` on Windows. Cheap guardrail: `node -e 'new Function(inlineScript)'` in CI catches an unterminated script before it ships.
 
+### LLMs emit invalid JSON — parse defensively with `strict=False`
+**Surfaced in:** UI-enhancements session, diagnostic submit returning `500 Internal server error: JSONDecodeError: Invalid control character at: line 15 column 31`.
+**Problem:** Groq's answer-evaluation response contained a literal, unescaped newline inside a JSON string value. Python's `json.loads` is strict by default and rejects raw control characters (newlines, tabs) inside strings, so it raised `JSONDecodeError`. The "tolerant" fallback in `_extract_json` re-ran the *same* strict parse via regex extraction, so it failed identically and the error bubbled up as a 500.
+**Resolution:** Parse with `json.loads(raw, strict=False)` in both the primary and fallback paths of `_extract_json` (`worker/src/agents.py`). `strict=False` permits literal control characters within strings, which is exactly the class of malformed-but-recoverable output LLMs produce.
+**Takeaway:** **Treat every LLM JSON response as untrusted input and parse defensively.** Models routinely emit unescaped newlines, trailing commas, or markdown fences around "valid JSON only" output — no amount of prompt instruction fully prevents it. A single tolerant parse helper at the boundary (fence-stripping + brace extraction + `strict=False`) is the right place to absorb it. Note the trap here: a fallback that re-runs the identical strict parse adds zero resilience. Interview phrasing: *"LLM output is untrusted input. I funnel every model JSON response through one defensive parser — strip fences, extract the brace body, and parse with `strict=False` so unescaped control characters do not 500 the request."*
+
 ## Interview-Ready Phrasings (Cloudflare additions)
 
 - *"Workers Python runs on Pyodide — a V8/Python bridge. Any value the runtime hands you is a JS object."* (Phase 1)
@@ -345,6 +351,7 @@ A running list of one-liners and short framings worth memorizing for interview c
 - *"Stub-first development validates the infrastructure layer independently of the application logic."* (Phase 1)
 - *"The binding model is how Workers access Cloudflare resources — D1 shows up as `env.DB`, secrets as `env.GROQ_API_KEY`. The Worker never constructs a connection string."* (Phase 1–2)
 - *"An unterminated inline `<script>` is a hard parse error — it takes down every function in the block, so a truncated file fails silently and completely. I validate the inline script as code in CI, not by eyeballing the markup."* (UI session)
+- *"LLM output is untrusted input — I funnel every model JSON response through one defensive parser (strip fences, extract the brace body, parse with `strict=False`) so unescaped control characters do not 500 the request."* (UI session)
 
 ## Maintenance
 

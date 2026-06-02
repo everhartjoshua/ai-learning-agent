@@ -35,7 +35,7 @@ async def _handle(request, env):
         return make_response("ok", 200)
 
     if "/health" in url and method == "GET":
-        return json_response({"status": "ok", "service": "learning-agent-api"})
+        return await handle_health(env)
 
     if url.endswith("/students") and method == "POST":
         return await handle_create_student(request, env)
@@ -83,6 +83,31 @@ async def _handle(request, env):
         return await handle_get_progress(enrollment_id, env)
 
     return json_response({"error": "not found"}, 404)
+
+
+# ── Health ───────────────────────────────────────
+
+async def handle_health(env):
+    """Liveness + dependency check. Verifies the Worker is serving and that
+    its D1 binding is reachable with a trivial query. Returns 503 if the
+    database check fails so the CI post-deploy smoke test catches a Worker
+    that deployed but cannot reach its data layer."""
+    checks = {"api": "ok"}
+    status = 200
+    try:
+        await env.DB.prepare("SELECT 1").first()
+        checks["database"] = "ok"
+    except Exception as e:  # noqa: BLE001 - report any failure as degraded
+        checks["database"] = f"error: {type(e).__name__}"
+        status = 503
+    return json_response(
+        {
+            "status": "ok" if status == 200 else "degraded",
+            "service": "learning-agent-api",
+            "checks": checks,
+        },
+        status,
+    )
 
 
 # ── Students ──────────────────────────────────────────────────────

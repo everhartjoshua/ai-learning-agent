@@ -1,10 +1,26 @@
 name: Deploy to Cloudflare
 
+# Deploys the Worker (API) and Pages (UI) on every push to main, then runs a
+# post-deploy health check against the live URLs. Any failure in deploy or the
+# health check opens/updates a GitHub issue (which also emails repo watchers).
+#
+# Required repository secret:
+#   CLOUDFLARE_API_TOKEN — Workers + Pages + D1 edit permissions
+
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+
+# issues:write lets the alert-on-failure job open or comment on a tracking issue.
+permissions:
+  contents: read
+  issues: write
+
+env:
+  WORKER_HEALTH_URL: https://learning-agent-api.everhartjoshua.workers.dev/health
+  PAGES_URL: https://learning-agent-ui.pages.dev/
 
 jobs:
   deploy-worker:
@@ -57,3 +73,100 @@ jobs:
         run: wrangler pages deploy pages --project-name=learning-agent-ui --commit-dirty=true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  # ── Post-deploy verification ────────────────────────────────────
+  # Turns "Wrangler exited 0" into "the live site actually works." Both checks
+  # retry to absorb edge-propagation lag; a non-200 (incl. the Worker's 503 when
+  # D1 is unreachable) fails the job and triggers the alert.
+  smoke-test:
+    name: Post-deploy health check
+    runs-on: ubuntu-latest
+    needs: [deploy-worker, deploy-pages]
+
+    steps:
+      - name: Check Worker /health
+        run: |
+          set -uo pipefail
+          for i in $(seq 1 6); do
+            code=$(curl -s -o /tmp/health.json -w "%{http_code}" "$WORKER_HEALTH_URL" || echo "000")
+            echo "attempt $i: HTTP $code"
+            if [ "$code" = "200" ]; then
+              echo "Worker healthy:"; cat /tmp/health.json; echo
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Worker /health did not return 200 after retries"
+          cat /tmp/health.json 2>/dev/null || true
+          exit 1
+
+      - name: Check Pages UI
+        run: |
+          set -uo pipefail
+          for i in $(seq 1 6); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$PAGES_URL" || echo "000")
+            echo "attempt $i: HTTP $code"
+            if [ "$code" = "200" ]; then
+              echo "Pages UI healthy"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Pages UI did not return 200 after retries"
+          exit 1
+
+  # ── Failure alerting ────────────────────────────────────────────
+  # Runs only if any upstream job failed. De-dupes on the "deploy-failure"
+  # label: comments on the open tracking issue if one exists, else opens a new
+  # one. Issue activity emails repo watchers, covering the email channel too.
+  alert-on-failure:
+    name: Alert on failure
+    runs-on: ubuntu-latest
+    needs: [deploy-worker, deploy-pages, smoke-test]
+    if: failure()
+
+    steps:
+      - name: Open or update tracking issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const label = 'deploy-failure';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const sha = context.sha.substring(0, 7);
+            const body = [
+              `**Deploy pipeline failed.**`,
+              ``,
+              `- **Commit:** \`${sha}\` (${context.sha})`,
+              `- **Run:** ${runUrl}`,
+              `- **Triggered by:** @${context.actor}`,
+              `- **Ref:** \`${context.ref}\``,
+              ``,
+              `A push to \`main\` failed during deploy or the post-deploy health check. See the run logs for the failing step.`,
+            ].join('\n');
+
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: label,
+            });
+
+            if (existing.data.length > 0) {
+              const number = existing.data[0].number;
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: number,
+                body,
+              });
+              core.notice(`Commented on existing issue #${number}`);
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: `🚨 Deploy pipeline failed (${sha})`,
+                body,
+                labels: [label],
+              });
+              core.notice(`Opened issue #${created.data.number}`);
+            }

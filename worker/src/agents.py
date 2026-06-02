@@ -18,12 +18,14 @@ def _extract_json(raw: str) -> dict:
     if raw.startswith("```"):
         raw = re.sub(r"^```(?:json)?\s*", "", raw)
         raw = re.sub(r"\s*```$", "", raw)
+    # strict=False tolerates literal control characters (raw newlines/tabs)
+    # that LLMs frequently emit unescaped inside JSON string values.
     try:
-        return json.loads(raw)
+        return json.loads(raw, strict=False)
     except json.JSONDecodeError:
         match = re.search(r"\{[\s\S]*\}", raw)
         if match:
-            return json.loads(match.group())
+            return json.loads(match.group(), strict=False)
         raise
 
 

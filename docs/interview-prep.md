@@ -28,11 +28,23 @@ automatically through a GitHub Actions CI/CD pipeline.
 
 **What was built:**
 
-A two-job GitHub Actions deployment pipeline (`.github/workflows/deploy.yml`) that
+A four-job GitHub Actions deployment pipeline (`.github/workflows/deploy.yml`) that
 triggers on every merge to `main`. The `deploy-worker` job deploys the Cloudflare
-Worker from source using Wrangler CLI. The `deploy-pages` job deploys the Pages
-frontend. The Pages job declares `needs: deploy-worker` — enforcing backend-first
-deployment ordering so the API is live before the frontend updates.
+Worker from source using Wrangler CLI. The `deploy-pages` job (`needs: deploy-worker`)
+deploys the Pages frontend — enforcing backend-first ordering so the API is live
+before the frontend updates.
+
+**Pipeline observability (Phase 7):** Two further jobs turn "the deploy command
+exited 0" into "the live system actually works." A `smoke-test` job runs after both
+deploys and probes the live Worker `/health` and Pages URL with retries; the
+`/health` route is a *readiness* check that queries D1 and returns 503 if the
+database binding is unreachable, so a Worker that deploys but cannot reach its data
+layer fails the run. An `alert-on-failure` job (`if: failure()`) opens — or comments
+on, de-duplicated by a `deploy-failure` label — a GitHub issue with the commit, run
+link, and actor; issue activity also emails repo watchers. The whole alerting path
+is self-contained (built-in `GITHUB_TOKEN`, `permissions: issues: write`) with no
+external service or secret. A deploy status badge on the README surfaces pipeline
+health at a glance.
 
 An existing CI pipeline (`ci-lint.yml`, `ci-test.yml`) runs `ruff` linting and `pytest`
 on every pull request, gating merges on passing checks.
@@ -40,13 +52,27 @@ on every pull request, gating merges on passing checks.
 Authentication uses a scoped `CLOUDFLARE_API_TOKEN` stored in GitHub Secrets —
 no static credentials in version control.
 
-End-to-end deployment time: **46 seconds** (18s Worker + 21s Pages + overhead).
+End-to-end deployment time: **46 seconds** (18s Worker + 21s Pages + overhead),
+plus the post-deploy health check.
+
+**Talking points:**
+- *Liveness vs. readiness:* "My health check does not just confirm the process is up —
+  it verifies the D1 binding is reachable, so the smoke test catches a deploy that
+  succeeded but cannot serve data."
+- *Fail loud, self-contained:* "Any deploy or health-check failure auto-files a
+  deduplicated tracking issue and emails me — no Slack/PagerDuty dependency, just the
+  built-in GITHUB_TOKEN with a narrowly-scoped issues:write permission."
+- *Do not trust exit codes:* "A zero exit from Wrangler means the command ran, not that
+  the site works. The post-deploy smoke test against live URLs is what closes that gap."
 
 **Where to find it:**
-- `.github/workflows/deploy.yml` — deployment pipeline
+- `.github/workflows/deploy.yml` — deployment pipeline + post-deploy smoke test + failure alerting
+- `worker/src/index.py` — `handle_health()` D1-aware readiness check
 - `.github/workflows/ci-lint.yml`, `ci-test.yml` — PR quality gates
+- `README.md` — deploy status badge
 - PR #30: initial pipeline implementation
 - PR #33: Pages project creation fix
+- `feat/cicd-observability`: post-deploy health check + failure alerting
 - ADR-0010: deployment model decision and rationale
 
 ---
@@ -82,6 +108,28 @@ The full Cloudflare stack:
 - **Terraform (Cloudflare provider):** D1 database declared as IaC in
   `infra-cloudflare/cloudflare.tf`. State stored in Cloudflare R2 (S3-compatible
   object storage) — keeping the entire stack on one platform with zero egress fees.
+
+**Environment management & build configuration (JD phrasing — say it precisely):**
+
+- *Build configuration* = `wrangler.toml`: entry point (`main`), runtime selection via
+  `compatibility_date` + `compatibility_flags = ["python_workers"]`, and the D1 binding —
+  plus the build/deploy steps codified in `deploy.yml`. Pages adds its output/branch
+  settings. **Talking point:** "Build config isn't a GUI setting — it's declarative in
+  `wrangler.toml` and the workflow, so it's version-controlled and reviewable."
+
+- *Environment management* = config and secrets injected per environment (Workers Secrets
+  for `GROQ_API_KEY`, GitHub Secrets for `CLOUDFLARE_API_TOKEN` — never in code), a real
+  dev/prod boundary via Wrangler `--local` (emulated D1) vs `--remote` (live D1), and the
+  environment itself defined as code in Terraform. **Talking point:** "Secrets and config
+  are injected at the environment boundary, not baked into the build."
+
+- *Honest gap to get ahead of —* "Do you run multiple environments?": Currently local-dev
+  against an emulated D1 plus a single production environment; `wrangler.toml` has no
+  `[env.*]` blocks yet. **Model answer:** "Today it's local dev and one prod environment.
+  The next step is a staging environment via Wrangler `[env.staging]` blocks with its own
+  D1 database and a GitHub Actions environment protection rule to gate promotion — the
+  config pattern is already in place, it just isn't split yet." Naming the gap + the exact
+  mechanism reads more senior than overclaiming a staging pipeline.
 
 **Where to find it:**
 - `worker/src/index.py` — fetch handler and route dispatcher
@@ -250,8 +298,4 @@ That sequence demonstrates:
 - The ability to evaluate platform options against business requirements
 - The discipline to execute a significant architectural change cleanly (clean teardown,
   preserved ADRs, new ADRs explaining every decision)
-- The speed that comes from AI-augmented engineering — a platform migration of this
-  scope would typically take weeks; it was completed in days using Claude as a
-  continuous pair programmer
-- The judgment to know what to keep (the application logic, the git workflow discipline,
-  the ADR format, the PR descr
+- The speed that comes from AI-augmented engineering — a pl

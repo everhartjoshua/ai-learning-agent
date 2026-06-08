@@ -78,14 +78,16 @@ The application logic itself (lesson generation, exercise evaluation, Socratic c
 | 4     | ✅ complete     | Groq integration — curriculum, diagnostic, lesson, exercise, chat agents   |
 | 5     | ✅ complete     | Terraform (Cloudflare provider) — D1 as IaC, R2 state backend              |
 | 6     | ✅ complete     | GitHub Actions CI/CD — lint, test, wrangler deploy on merge (46s)          |
-| 7     | ⚪ skipped      | Observability — deferred, not required for interview                        |
+| 7     | 🟡 partial      | CI/CD observability done: D1-aware `/health`, post-deploy smoke test, failure→GitHub-issue alerting + deploy badge. App-level metrics still deferred |
 | 8     | ✅ complete     | ADRs 0007–0010, interview write-up, README rewrite                         |
 
 ### Next session priorities
 
 - UI polish on `pages/index.html` — ✅ done (enter-to-login, dashboard routing, nav menu, JD file upload, modern lesson typography). Remaining nice-to-haves: loading states/spinners, error toasts
 - Interview prep Q&A — practice answering role requirements with project examples
-- Resolve the corrupted `.git/index` (see Active Reminders) before the next commit
+- ✅ CI/CD observability shipped (deploy.yml smoke test + failure alerting, D1-aware `/health`, README deploy badge)
+- Security review pass — repo secret hygiene, Cloudflare token scope, CORS, D1 access (in progress)
+- App-level observability still open: deploy metrics/dashboards, structured logging, custom metrics
 
 ### GCP history (decommissioned)
 
@@ -183,8 +185,4 @@ Substantive, three sections roughly: *what changed*, *why the choices*, *what's 
 ## How to use this file at the start of a session
 
 1. Read this file in full to refresh project context
-2. Skim `todos.md` for known deferred items (in case the user wants to address one)
-3. Skim recent `lessons_learned.md` entries to recall conventions
-4. Check current phase status in the table above
-
-## How to maintain this file a
+2. Skim `todos.md` for known deferred items (

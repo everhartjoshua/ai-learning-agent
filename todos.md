@@ -32,6 +32,19 @@ When an item is addressed, change `[ ]` to `[x]` and append `→ Resolved in <ph
 
 ---
 
+## Frontend / UX
+
+- [ ] **Log out option.** Surfaced in: UI-enhancements session. There is no way to end a session and return to the login screen — state (`student`, `enrollment`, `session`) persists in the SPA until a full page reload. Add a "Log out" control in the header nav that clears `state` and routes back to `view-login` (and hides the nav). Why deferred: captured as a nice-to-have during the UI pass; not blocking core flow.
+
+- [ ] **Gate progression on the learner reading exercise feedback.** Surfaced in: UI-enhancements session. After an answer is submitted, `handleSubmitAnswer()` shows AI feedback but a `setTimeout(..., 2000)` auto-advances to the next exercise — too fast to read the feedback. Replace the timer with an explicit "Next question" button that appears alongside the feedback, so the learner controls when they move on. Why deferred: current flow is functional; this is a comprehension/retention improvement.
+
+- [ ] **Adaptive deep-dive on weak topics.** Surfaced in: UI-enhancements session. When a learner performs poorly on a module's exercises, re-teach the topic at greater depth with fresh, targeted exercises before moving on.
+  - **Design thinking (decision to settle before building):** Use the per-module mastery / `job_readiness_score` the backend already computes as the trigger signal. Define a threshold (start with mastery `< ~70%` on the module's skills). *Below* threshold → **automatically** enter a deep dive (the learner has demonstrated they're not ready, so don't make struggling users opt in). *At or above* threshold → **prompt** the learner: "You've got this — deep-dive this topic for mastery, or move to the next module?" (let confident learners choose pace).
+  - **Content:** the deep dive needs a distinct generation path — a new agent prompt that produces longer, more explanatory curriculum for the *specific* weak concept(s) (worked examples, analogies, common-misconception callouts), not a regenerate of the same lesson. Then generate **new exercises scoped to the deep-dive content**, not the originals.
+  - **Guardrails to decide on:** cap deep-dives per module (e.g., max 1–2) to avoid an infinite remediation loop; track a `deep_dived` flag on the session/module so progress reporting reflects it; decide whether a passed deep-dive raises the recorded mastery or is tracked separately.
+  - **Open questions:** what exactly counts as "weak" (per-skill vs. whole-module aggregate?), and whether the threshold should be fixed or relative to the learner's own diagnostic baseline. Why deferred: meaningful backend + agent work; needs the design above locked before implementation.
+
+---
 ## Infrastructure
 
 - [ ] **WIF: tighten ci-deploy to main-branch only via composite attribute.** Surfaced in: ADR-0005, Phase 3.6. Currently both `ci-build` and `ci-deploy` bindings allow *any* workflow from the repo to impersonate them. Hardened version: add `attribute.repo_and_branch = assertion.repository + ":" + assertion.ref` to the provider's `attribute_mapping`, then bind `ci-deploy` to `principalSet://...attribute.repo_and_branch/<owner>/<repo>:refs/heads/main`. Build SA stays loose so PR builds can still push images. Why deferred: the current scope is acceptable for a learning project; tightening is the "next-step hardening" mentioned in the ADR.
@@ -70,7 +83,27 @@ When an item is addressed, change `[ ]` to `[x]` and append `→ Resolved in <ph
 
 ---
 
+## Security hardening
+
+Surfaced in: Phase 7 security review. Infra/supply-chain hygiene is solid (no committed secrets, parameterized D1 queries, scoped secrets, branch protection); these items close the application-layer gaps.
+
+- [ ] **Add authentication + authorization to the API (critical).** Surfaced in: Phase 7 security review. Every Worker route is unauthenticated and student/enrollment IDs are sequential integers, so `GET /students/{id}` and `GET /progress/{id}` are enumerable (IDOR / OWASP A01). "Login" is identification only — no credential. Fix: issue a signed session token (or front the API with Cloudflare Access), then enforce an authorization check on every object access so a caller can only read their own records. Why deferred: portfolio project with no real user data; documented as a conscious deferral for interview framing.
+
+- [ ] **Lock CORS to the Pages origin.** Surfaced in: Phase 7 security review. `Access-Control-Allow-Origin` is `*` in `worker/src/index.py`. Restrict to `https://learning-agent-ui.pages.dev`. Compounds the no-auth gap by letting any site call the API from a visitor's browser. Why deferred: low risk in isolation; bundle with the auth work.
+
+- [ ] **Rate-limit the LLM routes (cost-DoS).** Surfaced in: Phase 7 security review. `/curricula` and `/sessions/*` call Groq; unauthenticated + unthrottled means anyone can loop them and burn Groq quota + Workers invocations. Fix: Cloudflare rate-limiting rules, or a Durable Object / KV token-bucket per client. Most likely issue to actually bite in the wild. Why deferred: no abuse at demo scale.
+
+- [ ] **Sanitize error responses.** Surfaced in: Phase 7 security review. `on_fetch` returns `Internal server error: {ExceptionType}: {message}` to the client, leaking internal exception types/library details (OWASP A09). Fix: generic client message, full detail only in logs. Why deferred: minor info disclosure.
+
+- [ ] **Do not return PII from unauthenticated endpoints.** Surfaced in: Phase 7 security review. Student emails are stored plaintext and returned by `GET /students/{id}` with no auth. Resolves naturally once auth + authz land; tracked separately as the data-exposure facet. Why deferred: tied to the auth work.
+
+- [ ] **Verify Cloudflare/GitHub account posture (manual).** Surfaced in: Phase 7 security review. Confirm `CLOUDFLARE_API_TOKEN` is a scoped token (Workers+Pages+D1), not the Global API Key; confirm `wrangler secret list` shows `GROQ_API_KEY`; enable 2FA on Cloudflare + GitHub; enable GitHub Secret Scanning + Dependabot (free for public repos). Why deferred: dashboard tasks, not code.
+
+---
 ## Cloudflare migration
+
+- [x] **CI/CD observability — post-deploy verification + failure alerting.** Surfaced in: Phase 7 (CI/CD observability session). Upgraded the Worker `/health` route to a D1-aware readiness check (503 when the DB binding is unreachable); added a `smoke-test` job to `deploy.yml` that hits the live Worker `/health` and Pages URL with retries; added an `alert-on-failure` job that opens/updates a `deploy-failure`-labeled GitHub issue (emails watchers) on any deploy failure; added a deploy status badge to the README. → Resolved in branch `feat/cicd-observability` + `docs/readme-deploy-badge`.
+
 
 - [ ] **Apply D1 migration to remote.** Surfaced in: Phase 2. `wrangler d1 migrations apply learning-agent-db --remote` applies the schema to the live Cloudflare D1 instance. Deferred until first production deploy in Phase 5/6.
 
